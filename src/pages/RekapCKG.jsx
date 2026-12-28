@@ -1,3 +1,4 @@
+
 import { useState } from 'react'
 import { HeartPulse, ArrowLeft, Save } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
@@ -14,125 +15,8 @@ const desaOptions = [
   'Luar Wilayah',
 ]
 
-export const sections = [
-  {
-    title: 'Antropometri dan Status Gizi',
-    fields: [
-      'Gizi Normal',
-      'Gizi Kurang',
-      'Gizi Lebih / Gemuk',
-      'Obesitas',
-    ],
-  },
-  {
-    title: 'Tekanan Darah dan Penyakit Metabolik',
-    fields: [
-      'Tekanan Darah Normal',
-      'Pre-Hipertensi (Pre-HT)',
-      'Hipertensi (HT)',
-      'Diabetes Melitus (DM)',
-      'Pre-Diabetes (Pre-DM)',
-      'HT dan DM',
-      'Kolesterol Tinggi / Dislipidemia',
-      'Asam Urat Tinggi',
-      'Gula Darah Normal',
-      'Gula Darah Rendah (Hipo)',
-    ],
-  },
-  {
-    title: 'Pemeriksaan PUMA',
-    fields: [
-      'Jumlah Perokok',
-      'Lama Merokok',
-      'Jumlah Batang Rokok per Hari',
-      'Sesak atau Mudah Lelah Saat Berjalan',
-      'Batuk Bukan karena Flu atau Pilek',
-    ],
-  },
-  {
-    title: 'Pemeriksaan SKILAS',
-    fields: [
-      'Jumlah Diperiksa SKILAS',
-      'Jumlah Hasil Skrining Normal',
-      'Jumlah Hasil Skrining Tidak Normal',
-      'Jumlah yang Memerlukan Tindak Lanjut',
-    ],
-  },
-  {
-    title: 'Pemeriksaan Telinga',
-    fields: [
-      'Gangguan Telinga',
-      'Infeksi Telinga',
-      'Serumen',
-      'Impaksi Serumen',
-      'Gangguan Pendengaran',
-      'Pendengaran Normal',
-    ],
-  },
-  {
-    title: 'Pemeriksaan Mata',
-    fields: [
-      'Gangguan Penglihatan',
-      'Visus Mata Tidak Normal',
-      'Visus Mata Normal',
-      'Katarak',
-      'Indikasi Katarak',
-      'Menggunakan Kacamata',
-    ],
-  },
-  {
-    title: 'Pemeriksaan Gigi dan Mulut',
-    fields: [
-      'Karies Gigi',
-      'Tidak Karies',
-      'Gigi Hilang',
-      'Gigi Goyang',
-      'Penyakit Periodontal',
-      'Kelainan Gigi dan Mulut',
-    ],
-  },
-  {
-    title: 'Skrining TBC',
-    fields: [
-      'Batuk Kurang dari 2 Minggu',
-      'Batuk 2 Minggu atau Lebih',
-      'Tidak Mengalami Batuk',
-      'Penurunan Berat Badan',
-      'Demam Hilang Timbul',
-      'Berkeringat Tanpa Aktivitas',
-    ],
-  },
-  {
-    title: 'Penyakit Tropis dan Infeksi Kulit',
-    fields: [
-      'Kusta',
-      'Frambusia',
-      'Skabies',
-    ],
-  },
-  {
-    title: 'Jantung dan Kardiovaskular',
-    fields: [
-      'Pemeriksaan Jantung / EKG',
-      'Gangguan Jantung',
-      'Risiko Penyakit Kardiovaskular',
-      'Hipertensi dengan Gangguan Jantung',
-    ],
-  },
-  {
-    title: 'Kesehatan Reproduksi dan Skrining Lain',
-    fields: [
-      'Skrining Kanker Serviks',
-      'Pemeriksaan IVA',
-      'SADANIS',
-      'Temuan Benjolan Payudara',
-      'Skrining NAPZA',
-      'Status Imunisasi TT',
-      'Skrining HIV',
-      'Skrining Sifilis',
-    ],
-  },
-]
+// Tetap diekspor agar import lama dari halaman lain tidak error.
+export const sections = []
 
 function NumberField({ label, value, onChange }) {
   return (
@@ -143,10 +27,10 @@ function NumberField({ label, value, onChange }) {
       <input
         type="number"
         min="0"
-        step="any"
+        step="1"
         value={value ?? ''}
         onChange={(e) => onChange(e.target.value)}
-        placeholder="Kosongkan jika tidak diperiksa"
+        placeholder="Kosongkan jika tidak ada data"
         className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-[#1E3A5F] focus:ring-2 focus:ring-[#1E3A5F]/10"
       />
     </label>
@@ -175,91 +59,128 @@ export default function RekapCKG() {
     lokasi: '',
     desa: '',
     jenisKegiatan: '',
+
+    sasaran: '',
     pesertaDiperiksa: '',
-    dataDiinput: '',
-    kendala: '',
-    tindakLanjut: '',
+
+    sudahDidaftarkan: '',
+    sudahDiinputSebelumnya: '',
+    diinputFaskesLain: '',
+    tidakValid: '',
+
+    ht: '',
+    dm: '',
+    htDm: '',
     dirujuk: '',
   })
 
-  const [indicators, setIndicators] = useState({})
-
   function updateForm(name, value) {
-    setForm((prev) => ({ ...prev, [name]: value }))
+    setForm((prev) => ({
+      ...prev,
+      [name]: value,
+    }))
   }
 
-  function updateIndicator(name, value) {
-    setIndicators((prev) => ({ ...prev, [name]: value }))
-  }
+  const hasHasilPemeriksaan =
+    form.ht !== '' ||
+    form.dm !== '' ||
+    form.htDm !== ''
+
+  const totalHasilPemeriksaan = hasHasilPemeriksaan
+    ? Number(form.ht || 0) +
+      Number(form.dm || 0) +
+      Number(form.htDm || 0)
+    : null
 
   async function handleSave() {
     if (!form.tanggal || !form.lokasi.trim() || !form.desa) {
-      notify('Tanggal, lokasi kegiatan, dan desa wajib diisi.', 'warning')
+      notify(
+        'Tanggal, lokasi kegiatan, dan desa wajib diisi.',
+        'warning'
+      )
       return
     }
-  
+
     setSaving(true)
-  
+
     try {
+      const toNumberOrNull = (value) =>
+        value === '' ? null : Number(value)
+
       const payload = {
         module: 'CKG',
         recap_date: form.tanggal,
-        activity_location: form.lokasi,
+        activity_location: form.lokasi.trim(),
         village: form.desa,
-        participants_examined:
-          form.pesertaDiperiksa === ''
-            ? null
-            : Number(form.pesertaDiperiksa),
-        data_entered:
-          form.dataDiinput === ''
-            ? null
-            : Number(form.dataDiinput),
-        referral_count:
-          form.dirujuk === ''
-            ? null
-            : Number(form.dirujuk),
-        notes: form.kendala || null,
-        follow_up: form.tindakLanjut || null,
+
+        participants_examined: toNumberOrNull(
+          form.pesertaDiperiksa
+        ),
+
+        data_entered: null,
+
+        referral_count: toNumberOrNull(form.dirujuk),
+
+        notes: null,
+        follow_up: null,
+
         indicators: {
-          jenis_kegiatan: form.jenisKegiatan,
-          ...indicators,
+          jenis_kegiatan: form.jenisKegiatan || '',
+
+          sasaran: toNumberOrNull(form.sasaran),
+
+          sudah_didaftarkan: toNumberOrNull(
+            form.sudahDidaftarkan
+          ),
+
+          sudah_diinput_sebelumnya: toNumberOrNull(
+            form.sudahDiinputSebelumnya
+          ),
+
+          diinput_faskes_lain: toNumberOrNull(
+            form.diinputFaskesLain
+          ),
+
+          tidak_valid: toNumberOrNull(form.tidakValid),
+
+          ht: toNumberOrNull(form.ht),
+          dm: toNumberOrNull(form.dm),
+          ht_dm: toNumberOrNull(form.htDm),
+
+          total_hasil_pemeriksaan: totalHasilPemeriksaan,
         },
+
         created_by: user.id,
       }
-  
+
       const { error } = await supabase
         .from('recaps')
         .insert(payload)
-  
+
       if (error) {
         console.error('GAGAL MENYIMPAN CKG:', error)
-        notify('Rekap CKG gagal disimpan. Silakan coba kembali.', 'error')
+        notify(
+          'Rekap CKG gagal disimpan. Silakan coba kembali.',
+          'error'
+        )
         return
       }
-  
+
       notify('Rekap CKG berhasil disimpan.', 'success')
-  
+
       setTimeout(() => {
         navigate('/data-rekap')
       }, 700)
-  
     } catch (error) {
       console.error('KESALAHAN SIMPAN CKG:', error)
-      notify('Tidak dapat terhubung ke server. Periksa koneksi internet Anda.', 'error')
+      notify(
+        'Tidak dapat terhubung ke server. Periksa koneksi internet Anda.',
+        'error'
+      )
     } finally {
       setSaving(false)
     }
   }
-
-  const kesenjangan =
-    form.pesertaDiperiksa !== '' && form.dataDiinput !== ''
-      ? Number(form.pesertaDiperiksa) - Number(form.dataDiinput)
-      : null
-
-  const persentase =
-    kesenjangan !== null && Number(form.pesertaDiperiksa) > 0
-      ? ((kesenjangan / Number(form.pesertaDiperiksa)) * 100).toFixed(2)
-      : null
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -273,6 +194,7 @@ export default function RekapCKG() {
               Input Rekap CKG
             </h2>
           </div>
+
           <p className="mt-1 text-sm text-slate-500">
             Formulir rekap Cek Kesehatan Gratis
           </p>
@@ -289,12 +211,12 @@ export default function RekapCKG() {
 
       {/* Informasi */}
       <div className="rounded-xl border border-teal-100 bg-teal-50 p-4 text-sm text-teal-800">
-        Semua indikator pemeriksaan bersifat opsional. Kosong berarti
-        tidak diisi atau tidak diperiksa. Angka 0 berarti sudah diperiksa
-        tetapi tidak ditemukan kasus.
+        Semua angka bersifat opsional. Kosong berarti data belum
+        diisi atau tidak tersedia. Angka 0 berarti data tersedia
+        dan hasilnya memang nol.
       </div>
 
-      {/* Identitas */}
+      {/* A. Identitas */}
       <Section title="A. Identitas Kegiatan">
         <div className="grid gap-5 md:grid-cols-2">
 
@@ -305,7 +227,9 @@ export default function RekapCKG() {
             <input
               type="date"
               value={form.tanggal}
-              onChange={(e) => updateForm('tanggal', e.target.value)}
+              onChange={(e) =>
+                updateForm('tanggal', e.target.value)
+              }
               className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-[#0F766E]"
             />
           </label>
@@ -317,7 +241,9 @@ export default function RekapCKG() {
             <input
               type="text"
               value={form.jenisKegiatan}
-              onChange={(e) => updateForm('jenisKegiatan', e.target.value)}
+              onChange={(e) =>
+                updateForm('jenisKegiatan', e.target.value)
+              }
               placeholder="Contoh: CKG masyarakat, SPPG"
               className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-[#0F766E]"
             />
@@ -325,12 +251,14 @@ export default function RekapCKG() {
 
           <label>
             <span className="mb-2 block text-sm font-medium text-slate-700">
-              Lokasi Kegiatan
+              Lokasi Kegiatan *
             </span>
             <input
               type="text"
               value={form.lokasi}
-              onChange={(e) => updateForm('lokasi', e.target.value)}
+              onChange={(e) =>
+                updateForm('lokasi', e.target.value)
+              }
               placeholder="Contoh: Balai Desa, Sekolah, SPPG"
               className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-[#0F766E]"
             />
@@ -338,11 +266,13 @@ export default function RekapCKG() {
 
           <label>
             <span className="mb-2 block text-sm font-medium text-slate-700">
-              Desa
+              Desa *
             </span>
             <select
               value={form.desa}
-              onChange={(e) => updateForm('desa', e.target.value)}
+              onChange={(e) =>
+                updateForm('desa', e.target.value)
+              }
               className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-[#0F766E]"
             >
               <option value="">Pilih desa</option>
@@ -357,102 +287,113 @@ export default function RekapCKG() {
         </div>
       </Section>
 
-      {/* Capaian */}
+      {/* B. Capaian */}
       <Section title="B. Capaian Kegiatan">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2">
+
           <NumberField
-            label="Jumlah Peserta Diperiksa"
+            label="Jumlah Sasaran"
+            value={form.sasaran}
+            onChange={(v) => updateForm('sasaran', v)}
+          />
+
+          <NumberField
+            label="Jumlah yang Diperiksa"
             value={form.pesertaDiperiksa}
-            onChange={(v) => updateForm('pesertaDiperiksa', v)}
+            onChange={(v) =>
+              updateForm('pesertaDiperiksa', v)
+            }
+          />
+
+        </div>
+      </Section>
+
+      {/* C. Status pendaftaran */}
+      <Section title="C. Status Pendaftaran dan Penginputan">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+
+          <NumberField
+            label="Sudah Didaftarkan"
+            value={form.sudahDidaftarkan}
+            onChange={(v) =>
+              updateForm('sudahDidaftarkan', v)
+            }
           />
 
           <NumberField
-            label="Jumlah Data Diinput ke Aplikasi"
-            value={form.dataDiinput}
-            onChange={(v) => updateForm('dataDiinput', v)}
+            label="Sudah Diinput Sebelumnya"
+            value={form.sudahDiinputSebelumnya}
+            onChange={(v) =>
+              updateForm('sudahDiinputSebelumnya', v)
+            }
           />
 
-          <div className="rounded-xl bg-teal-50 p-4">
+          <NumberField
+            label="Diinput di Faskes Lain"
+            value={form.diinputFaskesLain}
+            onChange={(v) =>
+              updateForm('diinputFaskesLain', v)
+            }
+          />
+
+          <NumberField
+            label="Tidak Valid"
+            value={form.tidakValid}
+            onChange={(v) =>
+              updateForm('tidakValid', v)
+            }
+          />
+
+        </div>
+      </Section>
+
+      {/* D. Hasil pemeriksaan */}
+      <Section title="D. Hasil Pemeriksaan HT dan DM">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <NumberField
+            label="Hipertensi (HT)"
+            value={form.ht}
+            onChange={(v) => updateForm('ht', v)}
+          />
+
+          <NumberField
+            label="Diabetes Melitus (DM)"
+            value={form.dm}
+            onChange={(v) => updateForm('dm', v)}
+          />
+
+          <NumberField
+            label="HT dan DM"
+            value={form.htDm}
+            onChange={(v) => updateForm('htDm', v)}
+          />
+
+          <div className="rounded-xl border border-teal-200 bg-teal-50 p-4">
             <p className="text-sm font-medium text-teal-800">
-              Kesenjangan Data
+              Total Hasil Pemeriksaan
             </p>
+
             <p className="mt-2 text-2xl font-bold text-teal-800">
-              {kesenjangan === null
+              {totalHasilPemeriksaan === null
                 ? '—'
-                : kesenjangan.toLocaleString('id-ID')}
+                : totalHasilPemeriksaan.toLocaleString('id-ID')}
             </p>
+
             <p className="mt-1 text-xs text-slate-500">
-              Dihitung otomatis
+              HT + DM + HT dan DM
             </p>
           </div>
+        </div>
+      </Section>
 
-          <div className="rounded-xl bg-[#E8F1FA] p-4">
-            <p className="text-sm font-medium text-[#1E3A5F]">
-              Persentase Kesenjangan
-            </p>
-            <p className="mt-2 text-2xl font-bold text-[#1E3A5F]">
-              {persentase === null ? '—' : `${persentase}%`}
-            </p>
-            <p className="mt-1 text-xs text-slate-500">
-              Dihitung otomatis
-            </p>
-          </div>
-
+      {/* Card khusus rujukan */}
+      <Section title="Rujukan Peserta">
+        <div className="max-w-sm">
           <NumberField
             label="Total Peserta Dirujuk"
             value={form.dirujuk}
             onChange={(v) => updateForm('dirujuk', v)}
           />
-        </div>
-      </Section>
-
-      {/* Indikator */}
-      {sections.map((section, index) => (
-        <Section
-          key={section.title}
-          title={`${String.fromCharCode(67 + index)}. ${section.title}`}
-        >
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {section.fields.map((field) => (
-              <NumberField
-                key={field}
-                label={field}
-                value={indicators[field] ?? ''}
-                onChange={(v) => updateIndicator(field, v)}
-              />
-            ))}
-          </div>
-        </Section>
-      ))}
-
-      {/* Kendala */}
-      <Section title="N. Kendala dan Tindak Lanjut">
-        <div className="grid gap-5 md:grid-cols-2">
-          <label>
-            <span className="mb-2 block text-sm font-medium text-slate-700">
-              Kendala Kegiatan / Penginputan
-            </span>
-            <textarea
-              rows={4}
-              value={form.kendala}
-              onChange={(e) => updateForm('kendala', e.target.value)}
-              placeholder="Tuliskan kendala jika ada..."
-              className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-[#0F766E]"
-            />
-          </label>
-
-          <label>
-            <span className="mb-2 block text-sm font-medium text-slate-700">
-              Rencana Tindak Lanjut
-            </span>
-            <textarea
-              rows={4}
-              value={form.tindakLanjut}
-              onChange={(e) => updateForm('tindakLanjut', e.target.value)}
-              placeholder="Tuliskan rencana tindak lanjut jika ada..."
-              className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-[#0F766E]"
-            />
-          </label>
         </div>
       </Section>
 
@@ -463,7 +404,7 @@ export default function RekapCKG() {
             Simpan Rekap CKG
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Penyimpanan diaktifkan setelah database Supabase terhubung.
+            Pastikan data kegiatan sudah sesuai sebelum disimpan.
           </p>
         </div>
 
