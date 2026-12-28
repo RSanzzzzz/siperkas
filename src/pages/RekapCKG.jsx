@@ -72,6 +72,9 @@ export default function RekapCKG() {
     dm: '',
     htDm: '',
     dirujuk: '',
+
+    catatan: '',
+    tindakLanjut: '',
   })
 
   function updateForm(name, value) {
@@ -121,8 +124,9 @@ export default function RekapCKG() {
 
         referral_count: toNumberOrNull(form.dirujuk),
 
-        notes: null,
-        follow_up: null,
+        // Catatan dan tindak lanjut.
+        notes: form.catatan.trim() || null,
+        follow_up: form.tindakLanjut.trim() || null,
 
         indicators: {
           jenis_kegiatan: form.jenisKegiatan || '',
@@ -386,14 +390,49 @@ export default function RekapCKG() {
         </div>
       </Section>
 
-      {/* Card khusus rujukan */}
-      <Section title="Rujukan Peserta">
+      {/* Rujukan */}
+      <Section title="E. Rujukan Peserta">
         <div className="max-w-sm">
           <NumberField
             label="Total Peserta Dirujuk"
             value={form.dirujuk}
             onChange={(v) => updateForm('dirujuk', v)}
           />
+        </div>
+      </Section>
+
+      {/* E. Catatan dan tindak lanjut */}
+      <Section title="F. Catatan dan Tindak Lanjut">
+        <div className="grid gap-5 md:grid-cols-2">
+          <label className="block">
+            <span className="mb-2 block text-sm font-medium text-slate-700">
+              Catatan
+            </span>
+            <textarea
+              rows={4}
+              value={form.catatan}
+              onChange={(e) =>
+                updateForm('catatan', e.target.value)
+              }
+              placeholder="Tuliskan catatan atau kendala selama kegiatan (opsional)"
+              className="w-full resize-y rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/10"
+            />
+          </label>
+
+          <label className="block">
+            <span className="mb-2 block text-sm font-medium text-slate-700">
+              Tindak Lanjut
+            </span>
+            <textarea
+              rows={4}
+              value={form.tindakLanjut}
+              onChange={(e) =>
+                updateForm('tindakLanjut', e.target.value)
+              }
+              placeholder="Tuliskan tindak lanjut yang diperlukan (opsional)"
+              className="w-full resize-y rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-[#0F766E] focus:ring-2 focus:ring-[#0F766E]/10"
+            />
+          </label>
         </div>
       </Section>
 

@@ -46,6 +46,34 @@ function getIndicatorNumber(item, key) {
     return Number.isFinite(number) ? number : 0
 }
 
+// Menghitung total HT + DM + HT dan DM.
+// Menggunakan nilai tersimpan jika tersedia, atau menghitung ulang
+// untuk mengakomodasi data lama.
+function getCKGTotalHasil(item) {
+    const stored = item.indicators?.total_hasil_pemeriksaan
+
+    if (stored !== '' && stored !== null && stored !== undefined) {
+        const number = Number(stored)
+        if (Number.isFinite(number)) return number
+    }
+
+    const keys = ['ht', 'dm', 'ht_dm']
+    const values = keys.map((key) => item.indicators?.[key])
+
+    if (values.every((value) => value === '' || value === null || value === undefined)) {
+        return 0
+    }
+
+    return values.reduce((total, value) => {
+        if (value === '' || value === null || value === undefined) {
+            return total
+        }
+
+        const number = Number(value)
+        return total + (Number.isFinite(number) ? number : 0)
+    }, 0)
+}
+
 function SummaryCard({ title, value, description, icon: Icon, color }) {
     return (
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
@@ -140,6 +168,12 @@ export default function Laporan() {
         ckgData.map((item) => item.village).filter(Boolean)
     ).size
 
+    // Total peserta yang diperiksa pada kegiatan CKG.
+    const totalDiperiksaCKG = ckgData.reduce(
+        (total, item) => total + Number(item.participants_examined || 0),
+        0
+    )
+
     const totalSasaranLaki = pkgsData.reduce(
         (total, item) => total + getIndicatorNumber(item, 'sasaran_laki_laki'),
         0
@@ -149,6 +183,37 @@ export default function Laporan() {
         (total, item) => total + getIndicatorNumber(item, 'sasaran_perempuan'),
         0
     )
+
+    // Total seluruh indikator CKG.
+    const totalCKG = useMemo(() => {
+        const fields = [
+            'sasaran',
+            'sudah_didaftarkan',
+            'sudah_diinput_sebelumnya',
+            'diinput_faskes_lain',
+            'tidak_valid',
+            'ht',
+            'dm',
+            'ht_dm',
+        ]
+
+        const result = Object.fromEntries(
+            fields.map((field) => [
+                field,
+                ckgData.reduce(
+                    (total, item) => total + getIndicatorNumber(item, field),
+                    0
+                ),
+            ])
+        )
+
+        result.total_hasil_pemeriksaan = ckgData.reduce(
+            (total, item) => total + getCKGTotalHasil(item),
+            0
+        )
+
+        return result
+    }, [ckgData])
 
     const chartData = useMemo(() => {
         const grouped = {}
@@ -191,6 +256,32 @@ export default function Laporan() {
             })
     }, [filteredData])
 
+    // Mengambil seluruh nama indikator PKGS dari data yang tersedia.
+    const pkgsIndicatorKeys = useMemo(() => {
+        const keys = new Set([
+            'sasaran_laki_laki',
+            'sasaran_perempuan',
+            'diperiksa_laki_laki',
+            'diperiksa_perempuan',
+        ])
+
+        pkgsData.forEach((item) => {
+            Object.keys(item.indicators || {}).forEach((key) => {
+                keys.add(key)
+            })
+        })
+
+        return Array.from(keys)
+    }, [pkgsData])
+
+    // Mengubah nama field menjadi label tabel.
+    function formatIndicatorLabel(key) {
+        return key
+            .replace(/_/g, ' ')
+            .replace(/\b\w/g, (letter) => letter.toUpperCase())
+    }
+
+    // Rekapitulasi CKG berdasarkan desa.
     const villageSummary = useMemo(() => {
         const grouped = {}
 
@@ -201,16 +292,34 @@ export default function Laporan() {
                 grouped[village] = {
                     village,
                     activities: 0,
+                    sasaran: 0,
                     participants: 0,
+                    sudahDidaftarkan: 0,
+                    sudahDiinputSebelumnya: 0,
+                    diinputFaskesLain: 0,
+                    tidakValid: 0,
+                    ht: 0,
+                    dm: 0,
+                    htDm: 0,
+                    totalHasil: 0,
                     referrals: 0,
                 }
             }
 
-            grouped[village].activities += 1
-            grouped[village].participants += Number(
-                item.participants_examined || 0
-            )
-            grouped[village].referrals += Number(item.referral_count || 0)
+            const summary = grouped[village]
+
+            summary.activities += 1
+            summary.sasaran += getIndicatorNumber(item, 'sasaran')
+            summary.participants += Number(item.participants_examined || 0)
+            summary.sudahDidaftarkan += getIndicatorNumber(item, 'sudah_didaftarkan')
+            summary.sudahDiinputSebelumnya += getIndicatorNumber(item, 'sudah_diinput_sebelumnya')
+            summary.diinputFaskesLain += getIndicatorNumber(item, 'diinput_faskes_lain')
+            summary.tidakValid += getIndicatorNumber(item, 'tidak_valid')
+            summary.ht += getIndicatorNumber(item, 'ht')
+            summary.dm += getIndicatorNumber(item, 'dm')
+            summary.htDm += getIndicatorNumber(item, 'ht_dm')
+            summary.totalHasil += getCKGTotalHasil(item)
+            summary.referrals += Number(item.referral_count || 0)
         })
 
         return Object.values(grouped).sort(
@@ -218,6 +327,7 @@ export default function Laporan() {
         )
     }, [ckgData])
 
+    // Rekapitulasi bulanan.
     const monthlySummary = useMemo(() => {
         const grouped = {}
 
@@ -233,16 +343,31 @@ export default function Laporan() {
                     CKG: 0,
                     participants: 0,
                     referrals: 0,
+                    sasaranCKG: 0,
+                    ht: 0,
+                    dm: 0,
+                    htDm: 0,
+                    totalHasil: 0,
                 }
             }
 
-            if (item.module === 'PKGS') grouped[month].PKGS += 1
-            if (item.module === 'CKG') grouped[month].CKG += 1
+            const summary = grouped[month]
 
-            grouped[month].participants += Number(
-                item.participants_examined || 0
-            )
-            grouped[month].referrals += Number(item.referral_count || 0)
+            if (item.module === 'PKGS') {
+                summary.PKGS += 1
+            }
+
+            if (item.module === 'CKG') {
+                summary.CKG += 1
+                summary.sasaranCKG += getIndicatorNumber(item, 'sasaran')
+                summary.ht += getIndicatorNumber(item, 'ht')
+                summary.dm += getIndicatorNumber(item, 'dm')
+                summary.htDm += getIndicatorNumber(item, 'ht_dm')
+                summary.totalHasil += getCKGTotalHasil(item)
+            }
+
+            summary.participants += Number(item.participants_examined || 0)
+            summary.referrals += Number(item.referral_count || 0)
         })
 
         return Object.values(grouped).sort(
@@ -369,7 +494,6 @@ export default function Laporan() {
                 </div>
             ) : (
                 <>
-
                     {/* Rekap PKGS dan CKG */}
                     <div className="space-y-4">
                         {/* Rekap PKGS */}
@@ -425,26 +549,35 @@ export default function Laporan() {
                                 <p className="text-3xl font-bold text-slate-800">
                                     {formatNumber(ckgData.length)}
                                 </p>
-                                <p className="text-sm text-slate-500">Jumlah kegiatan CKG</p>
+                                <p className="text-sm text-slate-500">
+                                    Jumlah kegiatan CKG
+                                </p>
 
-                                <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
                                     <div className="rounded-xl bg-teal-50 p-3">
-                                        <p className="text-xs text-slate-500">Desa terjangkau</p>
+                                        <p className="text-xs text-slate-500">
+                                            Total Sasaran
+                                        </p>
                                         <p className="mt-1 text-xl font-bold text-teal-700">
-                                            {formatNumber(totalDesa)}
+                                            {formatNumber(totalCKG.sasaran)}
                                         </p>
                                     </div>
 
                                     <div className="rounded-xl bg-teal-50 p-3">
-                                        <p className="text-xs text-slate-500">Jumlah diperiksa</p>
+                                        <p className="text-xs text-slate-500">
+                                            Yang Diperiksa
+                                        </p>
                                         <p className="mt-1 text-xl font-bold text-teal-700">
-                                            {formatNumber(
-                                                ckgData.reduce(
-                                                    (total, item) =>
-                                                        total + Number(item.participants_examined || 0),
-                                                    0
-                                                )
-                                            )}
+                                            {formatNumber(totalDiperiksaCKG)}
+                                        </p>
+                                    </div>
+
+                                    <div className="rounded-xl bg-slate-50 p-3">
+                                        <p className="text-xs text-slate-500">
+                                            Desa Berbeda
+                                        </p>
+                                        <p className="mt-1 text-xl font-bold text-slate-800">
+                                            {formatNumber(totalDesa)}
                                         </p>
                                     </div>
                                 </div>
@@ -559,6 +692,142 @@ export default function Laporan() {
                         )}
                     </div>
 
+                    {/* Tabel seluruh data PKGS */}
+                    {showPKGS && (
+                        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                            <div className="border-b border-slate-100 px-5 py-4">
+                                <h2 className="font-semibold text-slate-800">
+                                    Rekapitulasi Data PKGS
+                                </h2>
+                                <p className="mt-1 text-xs text-slate-500">
+                                    Seluruh data kegiatan, identitas, sasaran, dan indikator pemeriksaan PKGS.
+                                </p>
+                            </div>
+
+                            <div className="overflow-x-auto">
+                                <table className="w-full min-w-max text-left text-sm">
+                                    <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+                                        <tr>
+                                            <th className="whitespace-nowrap px-4 py-3">No.</th>
+                                            <th className="whitespace-nowrap px-4 py-3">Tanggal</th>
+                                            <th className="whitespace-nowrap px-4 py-3">Nama Sekolah</th>
+                                            <th className="whitespace-nowrap px-4 py-3">Lokasi Kegiatan</th>
+                                            <th className="whitespace-nowrap px-4 py-3">Desa</th>
+
+                                            {pkgsIndicatorKeys.map((key) => (
+                                                <th
+                                                    key={key}
+                                                    className="whitespace-nowrap px-4 py-3"
+                                                >
+                                                    {formatIndicatorLabel(key)}
+                                                </th>
+                                            ))}
+
+                                            <th className="whitespace-nowrap px-4 py-3">
+                                                Total Diperiksa
+                                            </th>
+                                            <th className="whitespace-nowrap px-4 py-3">
+                                                Data Diinput
+                                            </th>
+                                            <th className="whitespace-nowrap px-4 py-3">
+                                                Rujukan
+                                            </th>
+                                            {/* <th className="whitespace-nowrap px-4 py-3">
+                                                Catatan
+                                            </th>
+                                            <th className="whitespace-nowrap px-4 py-3">
+                                                Tindak Lanjut
+                                            </th> */}
+                                        </tr>
+                                    </thead>
+
+                                    <tbody className="divide-y divide-slate-100">
+                                        {pkgsData.length === 0 ? (
+                                            <tr>
+                                                <td
+                                                    colSpan={pkgsIndicatorKeys.length + 10}
+                                                    className="px-5 py-8 text-center text-slate-500"
+                                                >
+                                                    Belum ada data PKGS.
+                                                </td>
+                                            </tr>
+                                        ) : (
+                                            pkgsData.map((item, index) => (
+                                                <tr key={item.id}>
+                                                    <td className="whitespace-nowrap px-4 py-3">
+                                                        {index + 1}
+                                                    </td>
+
+                                                    <td className="whitespace-nowrap px-4 py-3">
+                                                        {item.recap_date
+                                                            ? new Date(
+                                                                `${item.recap_date}T00:00:00`
+                                                            ).toLocaleDateString('id-ID')
+                                                            : '-'}
+                                                    </td>
+
+                                                    <td className="whitespace-nowrap px-4 py-3 font-medium">
+                                                        {item.school_name || '-'}
+                                                    </td>
+
+                                                    <td className="whitespace-nowrap px-4 py-3">
+                                                        {item.activity_location || '-'}
+                                                    </td>
+
+                                                    <td className="whitespace-nowrap px-4 py-3">
+                                                        {item.village || '-'}
+                                                    </td>
+
+                                                    {pkgsIndicatorKeys.map((key) => {
+                                                        const value = item.indicators?.[key]
+
+                                                        return (
+                                                            <td
+                                                                key={key}
+                                                                className="whitespace-nowrap px-4 py-3"
+                                                            >
+                                                                {value === null ||
+                                                                    value === undefined ||
+                                                                    value === ''
+                                                                    ? '-'
+                                                                    : formatNumber(value)}
+                                                            </td>
+                                                        )
+                                                    })}
+
+                                                    <td className="whitespace-nowrap px-4 py-3">
+                                                        {formatNumber(item.participants_examined)}
+                                                    </td>
+
+                                                    <td className="whitespace-nowrap px-4 py-3">
+                                                        {formatNumber(item.data_entered)}
+                                                    </td>
+
+                                                    <td className="whitespace-nowrap px-4 py-3">
+                                                        {formatNumber(item.referral_count)}
+                                                    </td>
+
+                                                    {/* <td className="min-w-48 px-4 py-3">
+                                                        {item.notes || '-'}
+                                                    </td>
+
+                                                    <td className="min-w-48 px-4 py-3">
+                                                        {item.follow_up || '-'}
+                                                    </td> */}
+                                                </tr>
+                                            ))
+                                        )}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <div className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
+                                Menampilkan {formatNumber(pkgsData.length)} kegiatan PKGS.
+                                Geser tabel ke kanan untuk melihat seluruh indikator.
+                            </div>
+                        </div>
+                    )}
+
                     {/* Tabel CKG per desa */}
                     {showCKG && (
                         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
@@ -567,37 +836,55 @@ export default function Laporan() {
                                     Rekapitulasi CKG per Desa
                                 </h2>
                                 <p className="mt-1 text-xs text-slate-500">
-                                    Ringkasan kegiatan berdasarkan wilayah.
+                                    Ringkasan sasaran, status penginputan, dan hasil pemeriksaan berdasarkan wilayah.
                                 </p>
                             </div>
 
                             <div className="overflow-x-auto">
-                                <table className="w-full min-w-[650px] text-left text-sm">
+                                <table className="w-full min-w-[1250px] text-left text-sm">
                                     <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                                         <tr>
-                                            <th className="px-5 py-3">No.</th>
-                                            <th className="px-5 py-3">Desa</th>
-                                            <th className="px-5 py-3">Jumlah Kegiatan</th>
-                                            <th className="px-5 py-3">Diperiksa</th>
-                                            <th className="px-5 py-3">Rujukan</th>
+                                            <th className="px-4 py-3">No.</th>
+                                            <th className="px-4 py-3">Desa</th>
+                                            <th className="px-4 py-3">Kegiatan</th>
+                                            <th className="px-4 py-3">Sasaran</th>
+                                            <th className="px-4 py-3">Diperiksa</th>
+                                            <th className="px-4 py-3">Didaftarkan</th>
+                                            <th className="px-4 py-3">Input Sebelumnya</th>
+                                            <th className="px-4 py-3">Faskes Lain</th>
+                                            <th className="px-4 py-3">Tidak Valid</th>
+                                            <th className="px-4 py-3">HT</th>
+                                            <th className="px-4 py-3">DM</th>
+                                            <th className="px-4 py-3">HT dan DM</th>
+                                            <th className="px-4 py-3">Total Hasil</th>
+                                            <th className="px-4 py-3">Rujukan</th>
                                         </tr>
                                     </thead>
 
                                     <tbody className="divide-y divide-slate-100">
                                         {villageSummary.length === 0 ? (
                                             <tr>
-                                                <td colSpan="5" className="px-5 py-8 text-center text-slate-500">
+                                                <td colSpan="14" className="px-5 py-8 text-center text-slate-500">
                                                     Belum ada data CKG.
                                                 </td>
                                             </tr>
                                         ) : (
                                             villageSummary.map((item, index) => (
                                                 <tr key={item.village}>
-                                                    <td className="px-5 py-3">{index + 1}</td>
-                                                    <td className="px-5 py-3 font-medium">{item.village}</td>
-                                                    <td className="px-5 py-3">{formatNumber(item.activities)}</td>
-                                                    <td className="px-5 py-3">{formatNumber(item.participants)}</td>
-                                                    <td className="px-5 py-3">{formatNumber(item.referrals)}</td>
+                                                    <td className="px-4 py-3">{index + 1}</td>
+                                                    <td className="px-4 py-3 font-medium">{item.village}</td>
+                                                    <td className="px-4 py-3">{formatNumber(item.activities)}</td>
+                                                    <td className="px-4 py-3">{formatNumber(item.sasaran)}</td>
+                                                    <td className="px-4 py-3">{formatNumber(item.participants)}</td>
+                                                    <td className="px-4 py-3">{formatNumber(item.sudahDidaftarkan)}</td>
+                                                    <td className="px-4 py-3">{formatNumber(item.sudahDiinputSebelumnya)}</td>
+                                                    <td className="px-4 py-3">{formatNumber(item.diinputFaskesLain)}</td>
+                                                    <td className="px-4 py-3">{formatNumber(item.tidakValid)}</td>
+                                                    <td className="px-4 py-3">{formatNumber(item.ht)}</td>
+                                                    <td className="px-4 py-3">{formatNumber(item.dm)}</td>
+                                                    <td className="px-4 py-3">{formatNumber(item.htDm)}</td>
+                                                    <td className="px-4 py-3 font-semibold">{formatNumber(item.totalHasil)}</td>
+                                                    <td className="px-4 py-3">{formatNumber(item.referrals)}</td>
                                                 </tr>
                                             ))
                                         )}
@@ -619,13 +906,18 @@ export default function Laporan() {
                         </div>
 
                         <div className="overflow-x-auto">
-                            <table className="w-full min-w-[500px] text-left text-sm">
+                            <table className="w-full min-w-[850px] text-left text-sm">
                                 <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                                     <tr>
                                         <th className="px-5 py-3">Periode</th>
                                         {showPKGS && <th className="px-5 py-3">PKGS</th>}
                                         {showCKG && <th className="px-5 py-3">CKG</th>}
+                                        {showCKG && <th className="px-5 py-3">Sasaran CKG</th>}
                                         <th className="px-5 py-3">Diperiksa</th>
+                                        {showCKG && <th className="px-5 py-3">HT</th>}
+                                        {showCKG && <th className="px-5 py-3">DM</th>}
+                                        {showCKG && <th className="px-5 py-3">HT dan DM</th>}
+                                        {showCKG && <th className="px-5 py-3">Total Hasil</th>}
                                         <th className="px-5 py-3">Rujukan</th>
                                     </tr>
                                 </thead>
@@ -634,7 +926,11 @@ export default function Laporan() {
                                     {monthlySummary.length === 0 ? (
                                         <tr>
                                             <td
-                                                colSpan={2 + Number(showPKGS) + Number(showCKG)}
+                                                colSpan={
+                                                    3 +
+                                                    Number(showPKGS) +
+                                                    Number(showCKG) * 6
+                                                }
                                                 className="px-5 py-8 text-center text-slate-500"
                                             >
                                                 Belum ada data laporan.
@@ -661,7 +957,18 @@ export default function Laporan() {
                                                     {showCKG && (
                                                         <td className="px-5 py-3">{formatNumber(item.CKG)}</td>
                                                     )}
+                                                    {showCKG && (
+                                                        <td className="px-5 py-3">{formatNumber(item.sasaranCKG)}</td>
+                                                    )}
                                                     <td className="px-5 py-3">{formatNumber(item.participants)}</td>
+                                                    {showCKG && (
+                                                        <>
+                                                            <td className="px-5 py-3">{formatNumber(item.ht)}</td>
+                                                            <td className="px-5 py-3">{formatNumber(item.dm)}</td>
+                                                            <td className="px-5 py-3">{formatNumber(item.htDm)}</td>
+                                                            <td className="px-5 py-3 font-semibold">{formatNumber(item.totalHasil)}</td>
+                                                        </>
+                                                    )}
                                                     <td className="px-5 py-3">{formatNumber(item.referrals)}</td>
                                                 </tr>
                                             )
