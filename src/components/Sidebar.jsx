@@ -98,38 +98,46 @@ export default function Sidebar({ activePath = '/', onNavigate }) {
 
       {/* Menu Navigasi */}
       <nav className="flex-1 space-y-7 overflow-y-auto px-4 py-6">
-        {menuItems.map((group) => (
-          <div key={group.title}>
-            <p className="mb-3 px-3 text-[10px] font-bold tracking-[1.5px] text-slate-400">
-              {group.title}
-            </p>
+        {menuItems.map((group) => {
+          // Menu Pengelolaan hanya untuk Admin.
+          if (group.title === 'PENGELOLAAN' && profile?.role !== 'admin') {
+            return null
+          }
 
-            <div className="space-y-1">
-              {group.items.map((item) => {
-                const Icon = item.icon
-                const active = activePath === item.path
+          return (
+            <div key={group.title}>
+              <p className="mb-3 px-3 text-[10px] font-bold tracking-[1.5px] text-slate-400">
+                {group.title}
+              </p>
 
-                return (
-                  <button
-                    key={item.path}
-                    onClick={() => onNavigate?.(item.path)}
-                    className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium transition ${active
-                        ? 'bg-[#E8F1FA] text-[#1E3A5F]'
-                        : 'text-slate-600 hover:bg-slate-50 hover:text-[#1E3A5F]'
+              <div className="space-y-1">
+                {group.items.map((item) => {
+                  const Icon = item.icon
+                  const active = activePath === item.path
+
+                  return (
+                    <button
+                      key={item.path}
+                      onClick={() => onNavigate?.(item.path)}
+                      className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium transition ${
+                        active
+                          ? 'bg-[#E8F1FA] text-[#1E3A5F]'
+                          : 'text-slate-600 hover:bg-slate-50 hover:text-[#1E3A5F]'
                       }`}
-                  >
-                    <Icon size={19} />
-                    <span>{item.label}</span>
+                    >
+                      <Icon size={19} />
+                      <span>{item.label}</span>
 
-                    {active && (
-                      <span className="ml-auto h-2 w-2 rounded-full bg-[#1E3A5F]" />
-                    )}
-                  </button>
-                )
-              })}
+                      {active && (
+                        <span className="ml-auto h-2 w-2 rounded-full bg-[#1E3A5F]" />
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
             </div>
-          </div>
-        ))}
+          )
+        })}
       </nav>
 
       {/* Informasi Pengguna */}
