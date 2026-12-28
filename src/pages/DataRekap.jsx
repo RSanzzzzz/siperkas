@@ -1,7 +1,7 @@
+
 import ExcelJS from 'exceljs'
 import { jsPDF } from 'jspdf'
 import { sections as pkgsSections } from './RekapPKGS'
-import { sections as ckgSections } from './RekapCKG'
 import { useEffect, useState } from 'react'
 import { supabase } from '../services/supabase'
 import {
@@ -26,6 +26,22 @@ const desaOptions = [
   'Desa Cikadongdong',
   'Luar Wilayah',
 ]
+
+const ckgFields = [
+  'jenis_kegiatan',
+  'sasaran',
+  'sudah_didaftarkan',
+  'sudah_diinput_sebelumnya',
+  'diinput_faskes_lain',
+  'tidak_valid',
+  'ht',
+  'dm',
+  'ht_dm',
+]
+
+const ckgNumericFields = ckgFields.filter(
+  (field) => field !== 'jenis_kegiatan'
+)
 
 function formatDate(date) {
   if (!date) return '-'
@@ -124,25 +140,31 @@ function DetailItem({ label, value }) {
 }
 
 function getAllIndicators(item) {
-  const sections = item.module === 'PKGS'
-    ? pkgsSections
-    : ckgSections
+  if (item.module === 'CKG') {
+    const indicators = Object.fromEntries(
+      ckgFields.map((field) => [
+        field,
+        item.indicators?.[field] ?? '',
+      ])
+    )
 
-  const fields = sections.flatMap((section) => section.fields)
+    indicators.total_hasil_pemeriksaan =
+      getTotalHasilPemeriksaan(indicators)
 
-  const extraFields = item.module === 'PKGS'
-    ? [
-        'sasaran_laki_laki',
-        'sasaran_perempuan',
-        'diperiksa_laki_laki',
-        'diperiksa_perempuan',
-      ]
-    : ['jenis_kegiatan']
+    return indicators
+  }
 
-  const allFields = [...new Set([...extraFields, ...fields])]
+  const fields = pkgsSections.flatMap((section) => section.fields)
+
+  const extraFields = [
+    'sasaran_laki_laki',
+    'sasaran_perempuan',
+    'diperiksa_laki_laki',
+    'diperiksa_perempuan',
+  ]
 
   return Object.fromEntries(
-    allFields.map((field) => [
+    [...new Set([...extraFields, ...fields])].map((field) => [
       field,
       item.indicators?.[field] ?? '',
     ])
@@ -162,6 +184,7 @@ export default function DataRekap() {
   const [endDate, setEndDate] = useState('')
   const [villageFilter, setVillageFilter] = useState('')
   const [search, setSearch] = useState('')
+
   const { user, profile } = useAuth()
   const { notify, confirm } = useNotification()
 
@@ -204,6 +227,7 @@ export default function DataRekap() {
       item.school_name,
       item.activity_location,
       item.village,
+      item.indicators?.jenis_kegiatan,
     ].filter(Boolean).join(' ').toLowerCase()
 
     const matchSearch =
@@ -218,26 +242,25 @@ export default function DataRekap() {
     )
   })
 
-  
-  // Mengambil seluruh daftar indikator berdasarkan jenis rekap
   function getModuleFields(module) {
-    const sections = module === 'PKGS' ? pkgsSections : ckgSections
+    if (module === 'CKG') {
+      return [...ckgFields, 'total_hasil_pemeriksaan']
+    }
 
-    const extraFields = module === 'PKGS'
-      ? [
-          'sasaran_laki_laki',
-          'sasaran_perempuan',
-          'diperiksa_laki_laki',
-          'diperiksa_perempuan',
-        ]
-      : ['jenis_kegiatan']
+    const extraFields = [
+      'sasaran_laki_laki',
+      'sasaran_perempuan',
+      'diperiksa_laki_laki',
+      'diperiksa_perempuan',
+    ]
 
-    const sectionFields = sections.flatMap((section) => section.fields)
+    const sectionFields = pkgsSections.flatMap(
+      (section) => section.fields
+    )
 
     return [...new Set([...extraFields, ...sectionFields])]
   }
 
-  // Mengubah nilai agar aman dimasukkan ke Excel dan PDF
   function exportValue(value) {
     if (value === null || value === undefined || value === '') {
       return '-'
@@ -254,16 +277,8 @@ export default function DataRekap() {
     return String(value)
   }
 
-  // Mengambil semua indikator, termasuk indikator tambahan di database
   function getExportIndicators(item) {
-    const indicators = getAllIndicators(item)
-  
-    if (item.module === 'CKG') {
-      indicators.total_hasil_pemeriksaan =
-        getTotalHasilPemeriksaan(indicators)
-    }
-  
-    return indicators
+    return getAllIndicators(item)
   }
 
   // =========================
@@ -284,7 +299,6 @@ export default function DataRekap() {
 
     function styleSheet(sheet) {
       sheet.views = [{ state: 'frozen', ySplit: 1 }]
-
       sheet.getRow(1).height = 30
 
       sheet.getRow(1).eachCell((cell) => {
@@ -349,6 +363,7 @@ export default function DataRekap() {
       { header: 'Jenis Rekap', key: 'module', width: 15 },
       { header: 'Tanggal', key: 'date', width: 18 },
       { header: 'Nama Sekolah', key: 'school', width: 25 },
+      { header: 'Jenis Kegiatan', key: 'activity', width: 25 },
       { header: 'Lokasi Kegiatan', key: 'location', width: 25 },
       { header: 'Desa', key: 'village', width: 22 },
       { header: 'Jumlah Diperiksa', key: 'participants', width: 18 },
@@ -367,6 +382,7 @@ export default function DataRekap() {
         module: item.module,
         date: item.recap_date || '',
         school: item.school_name || '',
+        activity: item.indicators?.jenis_kegiatan || '',
         location: item.activity_location || '',
         village: item.village || '',
         participants: item.participants_examined ?? '',
@@ -382,7 +398,7 @@ export default function DataRekap() {
 
     styleSheet(recapSheet)
 
-    // SHEET 2 DAN 3: SELURUH INDIKATOR PKGS DAN CKG
+    // SHEET 2 DAN 3: INDIKATOR PKGS DAN CKG
     ;['PKGS', 'CKG'].forEach((module) => {
       const moduleData = filteredData.filter(
         (item) => item.module === module
@@ -392,28 +408,25 @@ export default function DataRekap() {
         module === 'PKGS' ? 'Data PKGS' : 'Data CKG'
       )
 
-      const indicatorFields = [
-        ...getModuleFields(module),
-        ...moduleData.flatMap((item) =>
-          Object.keys(item.indicators || {})
-        ),
-      ]
-
-      const uniqueFields = [...new Set(indicatorFields)]
+      const indicatorFields = getModuleFields(module)
 
       const columns = [
         { header: 'No', key: 'no', width: 8 },
         { header: 'Tanggal', key: 'date', width: 18 },
-        { header: 'Nama Sekolah', key: 'school', width: 25 },
+        ...(module === 'PKGS'
+          ? [{ header: 'Nama Sekolah', key: 'school', width: 25 }]
+          : [{ header: 'Jenis Kegiatan', key: 'activity', width: 25 }]),
         { header: 'Lokasi Kegiatan', key: 'location', width: 25 },
         { header: 'Desa', key: 'village', width: 22 },
         { header: 'Jumlah Diperiksa', key: 'participants', width: 18 },
-        { header: 'Jumlah Data Diinput', key: 'entered', width: 18 },
+        ...(module === 'PKGS'
+          ? [{ header: 'Jumlah Data Diinput', key: 'entered', width: 18 }]
+          : []),
         { header: 'Jumlah Rujukan', key: 'referral', width: 16 },
         { header: 'Catatan', key: 'notes', width: 30 },
         { header: 'Tindak Lanjut', key: 'followup', width: 30 },
         { header: 'Dibuat Oleh (ID)', key: 'created_by', width: 35 },
-        ...uniqueFields.map((field) => ({
+        ...indicatorFields.map((field) => ({
           header: formatLabel(field),
           key: field,
           width: 20,
@@ -429,6 +442,7 @@ export default function DataRekap() {
           no: index + 1,
           date: item.recap_date || '',
           school: item.school_name || '',
+          activity: item.indicators?.jenis_kegiatan || '',
           location: item.activity_location || '',
           village: item.village || '',
           participants: item.participants_examined ?? '',
@@ -439,7 +453,7 @@ export default function DataRekap() {
           created_by: item.created_by || '',
         }
 
-        uniqueFields.forEach((field) => {
+        indicatorFields.forEach((field) => {
           row[field] = exportValue(indicators[field])
         })
 
@@ -525,7 +539,6 @@ export default function DataRekap() {
       y += 6
     }
 
-    // Fungsi menggambar tabel dengan pergantian halaman otomatis
     function drawTable(headers, rows, widths) {
       const padding = 2
       const headerHeight = 8
@@ -542,25 +555,14 @@ export default function DataRekap() {
         let x = margin
 
         headers.forEach((header, index) => {
-          doc.rect(
-            x,
-            y,
-            widths[index],
-            headerHeight,
-            'FD'
-          )
+          doc.rect(x, y, widths[index], headerHeight, 'FD')
 
           const lines = doc.splitTextToSize(
             String(header),
             widths[index] - padding * 2
           )
 
-          doc.text(
-            lines,
-            x + padding,
-            y + 5
-          )
-
+          doc.text(lines, x + padding, y + 5)
           x += widths[index]
         })
 
@@ -602,21 +604,8 @@ export default function DataRekap() {
 
         cellLines.forEach((lines, index) => {
           doc.setFillColor(255, 255, 255)
-
-          doc.rect(
-            x,
-            y,
-            widths[index],
-            rowHeight,
-            'FD'
-          )
-
-          doc.text(
-            lines,
-            x + padding,
-            y + padding + 3
-          )
-
+          doc.rect(x, y, widths[index], rowHeight, 'FD')
+          doc.text(lines, x + padding, y + padding + 3)
           x += widths[index]
         })
 
@@ -646,18 +635,19 @@ export default function DataRekap() {
       [45, usableWidth - 45]
     )
 
-    // TABEL RINGKASAN SELURUH DATA
+    // DAFTAR DATA REKAP
     drawSectionTitle('DAFTAR DATA REKAP')
 
     const recapRows = filteredData.map((item, index) => [
       index + 1,
       item.module,
       formatDate(item.recap_date),
-      item.school_name || '-',
+      item.module === 'PKGS'
+        ? item.school_name || '-'
+        : item.indicators?.jenis_kegiatan || '-',
       item.activity_location || '-',
       item.village || '-',
       item.participants_examined ?? '-',
-      item.data_entered ?? '-',
       item.referral_count ?? '-',
     ])
 
@@ -666,18 +656,17 @@ export default function DataRekap() {
         'No',
         'Jenis',
         'Tanggal',
-        'Nama Sekolah',
+        'Sekolah / Kegiatan',
         'Lokasi Kegiatan',
         'Desa',
         'Diperiksa',
-        'Diinput',
         'Rujukan',
       ],
       recapRows,
-      [9, 16, 24, 35, 35, 30, 20, 20, 18]
+      [9, 16, 24, 40, 40, 30, 20, 18]
     )
 
-    // TABEL DETAIL PKGS DAN CKG
+    // DETAIL PKGS DAN CKG
     ;['PKGS', 'CKG'].forEach((module) => {
       const moduleData = filteredData.filter(
         (item) => item.module === module
@@ -699,17 +688,19 @@ export default function DataRekap() {
           y = 15
         }
 
-        drawSectionTitle(
-          `REKAP ${module} - ${index + 1}`
-        )
+        drawSectionTitle(`REKAP ${module} - ${index + 1}`)
 
         const identityRows = [
           ['Tanggal Rekap', formatDate(item.recap_date)],
-          ['Nama Sekolah', item.school_name || '-'],
+          ...(module === 'PKGS'
+            ? [['Nama Sekolah', item.school_name || '-']]
+            : [['Jenis Kegiatan', item.indicators?.jenis_kegiatan || '-']]),
           ['Lokasi Kegiatan', item.activity_location || '-'],
           ['Desa', item.village || '-'],
           ['Jumlah Diperiksa', item.participants_examined],
-          ['Jumlah Data Diinput', item.data_entered],
+          ...(module === 'PKGS'
+            ? [['Jumlah Data Diinput', item.data_entered]]
+            : []),
           ['Jumlah Rujukan', item.referral_count],
           ['Catatan', item.notes],
           ['Tindak Lanjut', item.follow_up],
@@ -754,7 +745,7 @@ export default function DataRekap() {
       })
     })
 
-    // Nomor halaman
+    // NOMOR HALAMAN
     const totalPages = doc.internal.getNumberOfPages()
 
     for (let page = 1; page <= totalPages; page++) {
@@ -777,6 +768,9 @@ export default function DataRekap() {
     )
   }
 
+  // =========================
+  // HAPUS DATA
+  // =========================
   async function handleDelete(item) {
     const confirmed = await confirm({
       title: 'Hapus Data Rekap?',
@@ -785,28 +779,28 @@ export default function DataRekap() {
       cancelText: 'Batal',
       variant: 'danger',
     })
-  
+
     if (!confirmed) return
-  
+
     try {
       const { error } = await supabase
         .from('recaps')
         .delete()
         .eq('id', item.id)
-  
+
       if (error) {
         notify('Gagal menghapus data. Silakan coba kembali.', 'error')
         return
       }
-  
+
       setData((previous) =>
         previous.filter((record) => record.id !== item.id)
       )
-  
+
       if (selectedData?.id === item.id) {
         setSelectedData(null)
       }
-  
+
       notify('Data rekap berhasil dihapus.', 'success')
     } catch (error) {
       console.error('KESALAHAN HAPUS DATA:', error)
@@ -814,6 +808,9 @@ export default function DataRekap() {
     }
   }
 
+  // =========================
+  // EDIT DATA
+  // =========================
   function handleEdit(item) {
     setSelectedData(null)
 
@@ -845,7 +842,7 @@ export default function DataRekap() {
       notify('Tanggal rekap wajib diisi.', 'warning')
       return
     }
-  
+
     if (
       editData.module === 'PKGS' &&
       !editData.school_name?.trim()
@@ -853,7 +850,7 @@ export default function DataRekap() {
       notify('Nama sekolah wajib diisi.', 'warning')
       return
     }
-  
+
     if (
       editData.module === 'CKG' &&
       (!editData.activity_location?.trim() || !editData.village)
@@ -861,10 +858,31 @@ export default function DataRekap() {
       notify('Lokasi kegiatan dan desa wajib diisi.', 'warning')
       return
     }
-  
+
     setSavingEdit(true)
-  
+
     try {
+      const updatedIndicators = {
+        ...editData.indicators,
+      }
+
+      if (editData.module === 'CKG') {
+        ckgNumericFields.forEach((field) => {
+          const value = updatedIndicators[field]
+
+          updatedIndicators[field] =
+            value === '' || value === null || value === undefined
+              ? null
+              : Number(value)
+        })
+
+        updatedIndicators.jenis_kegiatan =
+          updatedIndicators.jenis_kegiatan?.trim() || ''
+
+        updatedIndicators.total_hasil_pemeriksaan =
+          getTotalHasilPemeriksaan(updatedIndicators)
+      }
+
       const payload = {
         recap_date: editData.recap_date,
         school_name: editData.module === 'PKGS'
@@ -874,46 +892,48 @@ export default function DataRekap() {
         village: editData.village || null,
         participants_examined:
           editData.participants_examined === '' ||
-          editData.participants_examined === null
+          editData.participants_examined === null ||
+          editData.participants_examined === undefined
             ? null
             : Number(editData.participants_examined),
         data_entered:
           editData.data_entered === '' ||
-          editData.data_entered === null
+          editData.data_entered === null ||
+          editData.data_entered === undefined
             ? null
             : Number(editData.data_entered),
         referral_count:
           editData.referral_count === '' ||
-          editData.referral_count === null
+          editData.referral_count === null ||
+          editData.referral_count === undefined
             ? null
             : Number(editData.referral_count),
         notes: editData.notes || null,
         follow_up: editData.follow_up || null,
-        indicators: editData.indicators,
+        indicators: updatedIndicators,
       }
-  
+
       const { data: updated, error } = await supabase
         .from('recaps')
         .update(payload)
         .eq('id', editData.id)
         .select()
         .single()
-  
+
       if (error) {
         console.error('GAGAL MEMPERBARUI DATA:', error)
         notify('Gagal memperbarui data. Silakan coba kembali.', 'error')
         return
       }
-  
+
       setData((previous) =>
         previous.map((item) =>
           item.id === updated.id ? updated : item
         )
       )
-  
+
       setEditData(null)
       notify('Data rekap berhasil diperbarui.', 'success')
-  
     } catch (error) {
       console.error('KESALAHAN UPDATE DATA:', error)
       notify('Tidak dapat terhubung ke server.', 'error')
@@ -925,7 +945,7 @@ export default function DataRekap() {
   return (
     <div className="space-y-6">
 
-      {/* Judul */}
+      {/* JUDUL */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-[#1E3A5F]">
@@ -966,7 +986,7 @@ export default function DataRekap() {
         </div>
       </div>
 
-      {/* Ringkasan */}
+      {/* RINGKASAN */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
           <p className="text-sm text-slate-500">Total Data</p>
@@ -990,7 +1010,7 @@ export default function DataRekap() {
         </div>
       </div>
 
-      {/* Filter */}
+      {/* FILTER */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5">
         <div className="mb-4 flex items-center gap-2">
           <FileSpreadsheet size={19} className="text-[#1E3A5F]" />
@@ -1073,7 +1093,7 @@ export default function DataRekap() {
         </div>
       </div>
 
-      {/* Tabel */}
+      {/* TABEL DATA */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
         <div className="border-b border-slate-100 px-5 py-4">
           <h2 className="font-semibold text-slate-800">
@@ -1127,15 +1147,18 @@ export default function DataRekap() {
                       {formatDate(item.recap_date)}
                     </td>
                     <td className="px-5 py-4">
-                      <span className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${item.module === 'PKGS'
-                        ? 'bg-green-50 text-green-700'
-                        : 'bg-teal-50 text-teal-700'
-                        }`}>
+                      <span className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                        item.module === 'PKGS'
+                          ? 'bg-green-50 text-green-700'
+                          : 'bg-teal-50 text-teal-700'
+                      }`}>
                         {item.module}
                       </span>
                     </td>
                     <td className="px-5 py-4">
-                      {item.school_name || item.activity_location || '-'}
+                      {item.module === 'PKGS'
+                        ? item.school_name || '-'
+                        : item.activity_location || '-'}
                     </td>
                     <td className="px-5 py-4">
                       {item.village || '-'}
@@ -1182,7 +1205,7 @@ export default function DataRekap() {
         )}
       </div>
 
-      {/* Modal Edit */}
+      {/* MODAL EDIT */}
       {editData && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 p-4">
           <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-xl">
@@ -1230,6 +1253,19 @@ export default function DataRekap() {
                 </div>
               ) : (
                 <>
+                  <div>
+                    <label className="mb-1 block text-sm font-medium">
+                      Jenis Kegiatan
+                    </label>
+                    <input
+                      value={editData.indicators?.jenis_kegiatan || ''}
+                      onChange={(e) =>
+                        updateEditIndicator('jenis_kegiatan', e.target.value)
+                      }
+                      className="w-full rounded-xl border px-3 py-2.5 text-sm"
+                    />
+                  </div>
+
                   <div>
                     <label className="mb-1 block text-sm font-medium">
                       Lokasi Kegiatan
@@ -1287,28 +1323,53 @@ export default function DataRekap() {
 
               <div>
                 <h3 className="mb-3 font-semibold text-[#1E3A5F]">
-                  Indikator Pemeriksaan
+                  {editData.module === 'CKG'
+                    ? 'Status dan Hasil Pemeriksaan'
+                    : 'Indikator Pemeriksaan'}
                 </h3>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {Object.entries(getAllIndicators(editData)).map(([key, value]) => (
-                    <div key={key}>
-                      <label className="mb-1 block text-sm font-medium text-slate-600">
-                        {formatLabel(key)}
-                      </label>
+                  {Object.entries(getAllIndicators(editData))
+                    .filter(([key]) =>
+                      key !== 'jenis_kegiatan' &&
+                      key !== 'total_hasil_pemeriksaan'
+                    )
+                    .map(([key, value]) => (
+                      <div key={key}>
+                        <label className="mb-1 block text-sm font-medium text-slate-600">
+                          {formatLabel(key)}
+                        </label>
 
-                      <input
-                        type={key === 'jenis_kegiatan' ? 'text' : 'number'}
-                        min={key === 'jenis_kegiatan' ? undefined : '0'}
-                        value={value ?? ''}
-                        onChange={(e) =>
-                          updateEditIndicator(key, e.target.value)
-                        }
-                        className="w-full rounded-xl border px-3 py-2.5 text-sm"
-                      />
-                    </div>
-                  ))}
+                        <input
+                          type="number"
+                          min="0"
+                          value={value ?? ''}
+                          onChange={(e) =>
+                            updateEditIndicator(key, e.target.value)
+                          }
+                          className="w-full rounded-xl border px-3 py-2.5 text-sm"
+                        />
+                      </div>
+                    ))}
                 </div>
+
+                {editData.module === 'CKG' && (
+                  <div className="mt-4 rounded-xl border border-teal-200 bg-teal-50 p-4">
+                    <p className="text-sm font-medium text-teal-800">
+                      Total Hasil Pemeriksaan
+                    </p>
+                    <p className="mt-1 text-2xl font-bold text-teal-800">
+                      {getTotalHasilPemeriksaan(editData.indicators) === ''
+                        ? '—'
+                        : getTotalHasilPemeriksaan(
+                            editData.indicators
+                          ).toLocaleString('id-ID')}
+                    </p>
+                    <p className="mt-1 text-xs text-teal-700">
+                      HT + DM + HT dan DM
+                    </p>
+                  </div>
+                )}
               </div>
 
               <div>
@@ -1357,7 +1418,7 @@ export default function DataRekap() {
         </div>
       )}
 
-      {/* Modal Detail */}
+      {/* MODAL DETAIL */}
       {selectedData && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
@@ -1400,10 +1461,27 @@ export default function DataRekap() {
                     label="Tanggal Rekap"
                     value={formatDate(selectedData.recap_date)}
                   />
-                  <DetailItem
-                    label="Nama Sekolah"
-                    value={selectedData.school_name}
-                  />
+
+                  {selectedData.module === 'PKGS' && (
+                    <>
+                      <DetailItem
+                        label="Nama Sekolah"
+                        value={selectedData.school_name}
+                      />
+                      <DetailItem
+                        label="Jumlah Data Diinput"
+                        value={selectedData.data_entered}
+                      />
+                    </>
+                  )}
+
+                  {selectedData.module === 'CKG' && (
+                    <DetailItem
+                      label="Jenis Kegiatan"
+                      value={selectedData.indicators?.jenis_kegiatan}
+                    />
+                  )}
+
                   <DetailItem
                     label="Lokasi Kegiatan"
                     value={selectedData.activity_location}
@@ -1417,10 +1495,6 @@ export default function DataRekap() {
                     value={selectedData.participants_examined}
                   />
                   <DetailItem
-                    label="Jumlah Data Diinput"
-                    value={selectedData.data_entered}
-                  />
-                  <DetailItem
                     label={selectedData.module === 'CKG'
                       ? 'Total Peserta Dirujuk'
                       : 'Jumlah Rujukan'}
@@ -1431,7 +1505,9 @@ export default function DataRekap() {
 
               <section>
                 <h3 className="mb-3 font-semibold text-slate-800">
-                  Indikator Pemeriksaan
+                  {selectedData.module === 'CKG'
+                    ? 'Status dan Hasil Pemeriksaan'
+                    : 'Indikator Pemeriksaan'}
                 </h3>
 
                 {selectedData.indicators &&
@@ -1457,26 +1533,6 @@ export default function DataRekap() {
                   <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">
                     Belum ada indikator yang diisi.
                   </p>
-                )}
-
-                {selectedData.module === 'CKG' && (
-                  <div className="rounded-xl border border-teal-200 bg-teal-50 p-4">
-                    <p className="text-sm font-medium text-teal-800">
-                      Total Hasil Pemeriksaan
-                    </p>
-
-                    <p className="mt-2 text-2xl font-bold text-teal-800">
-                      {getTotalHasilPemeriksaan(selectedData.indicators) === ''
-                        ? '—'
-                        : getTotalHasilPemeriksaan(
-                          selectedData.indicators
-                        ).toLocaleString('id-ID')}
-                    </p>
-
-                    <p className="mt-1 text-xs text-teal-700">
-                      HT + DM + HT dan DM
-                    </p>
-                  </div>
                 )}
               </section>
 
