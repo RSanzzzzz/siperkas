@@ -43,6 +43,28 @@ function formatLabel(label) {
     .replace(/\b\w/g, (letter) => letter.toUpperCase())
 }
 
+function getTotalHasilPemeriksaan(indicators = {}) {
+  const values = [
+    indicators.ht,
+    indicators.dm,
+    indicators.ht_dm,
+  ]
+
+  const hasValue = values.some(
+    (value) => value !== '' && value !== null && value !== undefined
+  )
+
+  if (!hasValue) return ''
+
+  return values.reduce((total, value) => {
+    if (value === '' || value === null || value === undefined) {
+      return total
+    }
+
+    return total + (Number(value) || 0)
+  }, 0)
+}
+
 function IndicatorValue({ value }) {
   if (value === null || value === undefined || value === '') {
     return <span className="text-slate-400">Belum diisi</span>
@@ -110,27 +132,21 @@ function getAllIndicators(item) {
 
   const extraFields = item.module === 'PKGS'
     ? [
-      'sasaran_laki_laki',
-      'sasaran_perempuan',
-      'diperiksa_laki_laki',
-      'diperiksa_perempuan',
-    ]
+        'sasaran_laki_laki',
+        'sasaran_perempuan',
+        'diperiksa_laki_laki',
+        'diperiksa_perempuan',
+      ]
     : ['jenis_kegiatan']
 
-  const allFields = [...extraFields, ...fields]
+  const allFields = [...new Set([...extraFields, ...fields])]
 
-  const result = Object.fromEntries(
+  return Object.fromEntries(
     allFields.map((field) => [
       field,
       item.indicators?.[field] ?? '',
     ])
   )
-
-  // Pertahankan indikator tambahan jika ada.
-  return {
-    ...result,
-    ...item.indicators,
-  }
 }
 
 export default function DataRekap() {
@@ -240,19 +256,14 @@ export default function DataRekap() {
 
   // Mengambil semua indikator, termasuk indikator tambahan di database
   function getExportIndicators(item) {
-    const fields = getModuleFields(item.module)
-
-    const allFields = [
-      ...fields,
-      ...Object.keys(item.indicators || {}),
-    ]
-
-    return Object.fromEntries(
-      [...new Set(allFields)].map((field) => [
-        field,
-        item.indicators?.[field] ?? '',
-      ])
-    )
+    const indicators = getAllIndicators(item)
+  
+    if (item.module === 'CKG') {
+      indicators.total_hasil_pemeriksaan =
+        getTotalHasilPemeriksaan(indicators)
+    }
+  
+    return indicators
   }
 
   // =========================
@@ -1250,8 +1261,15 @@ export default function DataRekap() {
 
               {[
                 ['participants_examined', 'Jumlah Diperiksa'],
-                ['data_entered', 'Jumlah Data Diinput'],
-                ['referral_count', 'Jumlah Rujukan'],
+                ...(editData.module === 'PKGS'
+                  ? [['data_entered', 'Jumlah Data Diinput']]
+                  : []),
+                [
+                  'referral_count',
+                  editData.module === 'CKG'
+                    ? 'Total Peserta Dirujuk'
+                    : 'Jumlah Rujukan',
+                ],
               ].map(([field, label]) => (
                 <div key={field}>
                   <label className="mb-1 block text-sm font-medium">
@@ -1403,7 +1421,9 @@ export default function DataRekap() {
                     value={selectedData.data_entered}
                   />
                   <DetailItem
-                    label="Jumlah Rujukan"
+                    label={selectedData.module === 'CKG'
+                      ? 'Total Peserta Dirujuk'
+                      : 'Jumlah Rujukan'}
                     value={selectedData.referral_count}
                   />
                 </div>
@@ -1437,6 +1457,26 @@ export default function DataRekap() {
                   <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">
                     Belum ada indikator yang diisi.
                   </p>
+                )}
+
+                {selectedData.module === 'CKG' && (
+                  <div className="rounded-xl border border-teal-200 bg-teal-50 p-4">
+                    <p className="text-sm font-medium text-teal-800">
+                      Total Hasil Pemeriksaan
+                    </p>
+
+                    <p className="mt-2 text-2xl font-bold text-teal-800">
+                      {getTotalHasilPemeriksaan(selectedData.indicators) === ''
+                        ? '—'
+                        : getTotalHasilPemeriksaan(
+                          selectedData.indicators
+                        ).toLocaleString('id-ID')}
+                    </p>
+
+                    <p className="mt-1 text-xs text-teal-700">
+                      HT + DM + HT dan DM
+                    </p>
+                  </div>
                 )}
               </section>
 
