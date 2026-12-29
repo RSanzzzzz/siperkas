@@ -208,7 +208,33 @@ export default function DataRekap() {
   }
 
   useEffect(() => {
+    // Ambil data pertama kali
     fetchData()
+  
+    // Dengarkan perubahan tabel recaps
+    const channel = supabase
+      .channel('data-rekap-realtime')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'recaps',
+        },
+        () => {
+          fetchData()
+        }
+      )
+      .subscribe((status) => {
+        if (status === 'CHANNEL_ERROR') {
+          console.error('Koneksi Realtime Data Rekap gagal.')
+        }
+      })
+  
+    // Bersihkan koneksi ketika halaman ditinggalkan
+    return () => {
+      supabase.removeChannel(channel)
+    }
   }, [])
 
   const filteredData = data.filter((item) => {
