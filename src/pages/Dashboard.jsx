@@ -1,7 +1,7 @@
-
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../services/supabase'
+import { useAuth } from '../contexts/AuthContext'
 
 import {
   ClipboardList,
@@ -20,10 +20,15 @@ import StatCard from '../components/StatCard'
 import SyncStatus from '../components/SyncStatus'
 
 export default function Dashboard() {
+  const { profile } = useAuth()
+
   const [recaps, setRecaps] = useState([])
   const [profiles, setProfiles] = useState([])
   const [loading, setLoading] = useState(true)
   const [dbError, setDbError] = useState('')
+
+  // Bagian khusus Admin.
+  const isAdmin = profile?.role === 'admin'
 
   const today = new Date().toLocaleDateString('id-ID', {
     day: 'numeric',
@@ -279,115 +284,123 @@ export default function Dashboard() {
         </div>
       </section>
 
-      {/* Aktivitas Terbaru */}
-      <section className="grid gap-5 xl:grid-cols-3">
+      {/* Aktivitas Terbaru dan Status Sistem - Khusus Admin */}
+      {isAdmin && (
+        <section className="grid gap-5 xl:grid-cols-3">
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-2">
-          <div className="mb-5 flex items-center justify-between">
-            <div>
-              <h3 className="font-bold text-slate-800">
-                Aktivitas Terbaru
-              </h3>
-              <p className="mt-1 text-xs text-slate-500">
-                Lima data terakhir dari seluruh petugas
-              </p>
+          {/* Aktivitas Terbaru */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-2">
+            <div className="mb-5 flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-slate-800">
+                  Aktivitas Terbaru
+                </h3>
+                <p className="mt-1 text-xs text-slate-500">
+                  Lima data terakhir dari seluruh petugas
+                </p>
+              </div>
+
+              <Link
+                to="/data-rekap"
+                className="flex items-center gap-1 text-xs font-semibold text-[#1E3A5F] hover:underline"
+              >
+                Lihat Semua <ArrowRight size={14} />
+              </Link>
             </div>
 
-            <Link
-              to="/data-rekap"
-              className="flex items-center gap-1 text-xs font-semibold text-[#1E3A5F] hover:underline"
-            >
-              Lihat Semua <ArrowRight size={14} />
-            </Link>
-          </div>
+            {loading ? (
+              <div className="py-10 text-center text-sm text-slate-400">
+                Memuat aktivitas...
+              </div>
+            ) : recaps.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-10 text-center">
+                <ClipboardList size={32} className="mb-3 text-slate-300" />
+                <p className="text-sm font-semibold text-slate-600">
+                  Belum Ada Aktivitas
+                </p>
+                <p className="mt-1 text-xs text-slate-400">
+                  Data rekap akan muncul setelah tersimpan.
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {recaps.slice(0, 5).map(item => (
+                  <div
+                    key={item.id}
+                    className="flex items-start justify-between gap-3 py-4 first:pt-0 last:pb-0"
+                  >
+                    <div className="flex min-w-0 gap-3">
+                      <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                        item.module?.toUpperCase() === 'PKGS'
+                          ? 'bg-blue-50 text-[#1E3A5F]'
+                          : 'bg-green-50 text-green-600'
+                      }`}>
+                        {item.module?.toUpperCase() === 'PKGS'
+                          ? <ClipboardList size={20} />
+                          : <HeartPulse size={20} />}
+                      </div>
 
-          {loading ? (
-            <div className="py-10 text-center text-sm text-slate-400">
-              Memuat aktivitas...
-            </div>
-          ) : recaps.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-10 text-center">
-              <ClipboardList size={32} className="mb-3 text-slate-300" />
-              <p className="text-sm font-semibold text-slate-600">
-                Belum Ada Aktivitas
-              </p>
-              <p className="mt-1 text-xs text-slate-400">
-                Data rekap akan muncul setelah tersimpan.
-              </p>
-            </div>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {recaps.slice(0, 5).map(item => (
-                <div
-                  key={item.id}
-                  className="flex items-start justify-between gap-3 py-4 first:pt-0 last:pb-0"
-                >
-                  <div className="flex min-w-0 gap-3">
-                    <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-slate-800">
+                          {getLocation(item)}
+                        </p>
+                        <p className="mt-1 text-xs text-slate-500">
+                          {item.module} · {formatDate(item.recap_date)}
+                        </p>
+                        <p className="mt-1 flex items-center gap-1 text-xs text-slate-400">
+                          <UserRound size={12} />
+                          {getPetugas(item.created_by)}
+                        </p>
+                      </div>
+                    </div>
+
+                    <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${
                       item.module?.toUpperCase() === 'PKGS'
                         ? 'bg-blue-50 text-[#1E3A5F]'
-                        : 'bg-green-50 text-green-600'
+                        : 'bg-green-50 text-green-700'
                     }`}>
-                      {item.module?.toUpperCase() === 'PKGS'
-                        ? <ClipboardList size={20} />
-                        : <HeartPulse size={20} />}
-                    </div>
-
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-slate-800">
-                        {getLocation(item)}
-                      </p>
-                      <p className="mt-1 text-xs text-slate-500">
-                        {item.module} · {formatDate(item.recap_date)}
-                      </p>
-                      <p className="mt-1 flex items-center gap-1 text-xs text-slate-400">
-                        <UserRound size={12} />
-                        {getPetugas(item.created_by)}
-                      </p>
-                    </div>
+                      {item.module}
+                    </span>
                   </div>
-
-                  <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${
-                    item.module?.toUpperCase() === 'PKGS'
-                      ? 'bg-blue-50 text-[#1E3A5F]'
-                      : 'bg-green-50 text-green-700'
-                  }`}>
-                    {item.module}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Status Sistem */}
-        {/* <div className="space-y-4">
-          <div>
-            <h3 className="mb-3 font-bold text-slate-800">
-              Status Sistem
-            </h3>
-            <SyncStatus status="pending" />
+                ))}
+              </div>
+            )}
           </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <p className="text-sm font-semibold text-slate-700">
-              Database Utama
-            </p>
-            <div className="mt-3 flex items-center gap-2">
-              <span className={`h-2.5 w-2.5 rounded-full ${
-                dbError ? 'bg-red-500' : loading ? 'bg-amber-400' : 'bg-green-500'
-              }`} />
-              <span className="text-sm text-slate-500">
-                {dbError ? 'Terjadi gangguan' : loading ? 'Menghubungkan...' : 'Terhubung'}
-              </span>
+          {/* Status Sistem */}
+          <div className="space-y-4">
+            <div>
+              <h3 className="mb-3 font-bold text-slate-800">
+                Status Sistem
+              </h3>
+              <SyncStatus status="pending" />
             </div>
-            <p className="mt-2 text-xs text-slate-400">
-              Database Supabase sebagai penyimpanan utama SIPERKAS.
-            </p>
-          </div>
-        </div> */}
 
-      </section>
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <p className="text-sm font-semibold text-slate-700">
+                Database Utama
+              </p>
+              <div className="mt-3 flex items-center gap-2">
+                <span className={`h-2.5 w-2.5 rounded-full ${
+                  dbError ? 'bg-red-500' : loading ? 'bg-amber-400' : 'bg-green-500'
+                }`} />
+                <span className="text-sm text-slate-500">
+                  {dbError
+                    ? 'Terjadi gangguan'
+                    : loading
+                      ? 'Menghubungkan...'
+                      : 'Terhubung'}
+                </span>
+              </div>
+              <p className="mt-2 text-xs text-slate-400">
+                Database Supabase sebagai penyimpanan utama SIPERKAS.
+              </p>
+            </div>
+          </div>
+
+        </section>
+      )}
+
     </div>
   )
 }
