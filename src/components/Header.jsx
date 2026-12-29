@@ -9,7 +9,8 @@ import {
   X,
   LoaderCircle,
   Camera,
-  UserCircle,
+  Check,
+  CheckCheck,
 } from 'lucide-react'
 
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -39,6 +40,7 @@ export default function Header({ title, subtitle, onMenuClick }) {
   const [notificationOpen, setNotificationOpen] = useState(false)
   const [notifications, setNotifications] = useState([])
   const [notificationLoading, setNotificationLoading] = useState(false)
+  const [markingAllRead, setMarkingAllRead] = useState(false)
 
   const [profileOpen, setProfileOpen] = useState(false)
   const [avatarLoading, setAvatarLoading] = useState(false)
@@ -87,13 +89,12 @@ export default function Header({ title, subtitle, onMenuClick }) {
     setProfileOpen(false)
   }, [location.pathname])
 
+  // Realtime notifikasi Admin.
   useEffect(() => {
     if (!isAdmin || !user?.id) return
-  
-    // Ambil notifikasi ketika Header dimuat.
+
     loadNotifications()
-  
-    // Pantau perubahan notifikasi secara langsung.
+
     const channel = supabase
       .channel(`admin-notifications-${user.id}`)
       .on(
@@ -108,7 +109,7 @@ export default function Header({ title, subtitle, onMenuClick }) {
           if (payload.eventType === 'INSERT') {
             loadNotifications()
           }
-  
+
           if (payload.eventType === 'UPDATE') {
             setNotifications((current) =>
               current.map((item) =>
@@ -118,7 +119,7 @@ export default function Header({ title, subtitle, onMenuClick }) {
               )
             )
           }
-  
+
           if (payload.eventType === 'DELETE') {
             setNotifications((current) =>
               current.filter(
@@ -133,7 +134,7 @@ export default function Header({ title, subtitle, onMenuClick }) {
           console.error('Gagal menghubungkan Realtime notifikasi.')
         }
       })
-  
+
     return () => {
       supabase.removeChannel(channel)
     }
@@ -228,31 +229,35 @@ export default function Header({ title, subtitle, onMenuClick }) {
     setSearchLoading(false)
   }
 
-  async function handleNotificationClick(item) {
-    if (!item.read_at) {
-      const readAt = new Date().toISOString()
+  // Menandai seluruh notifikasi yang belum dibaca.
+  async function handleMarkAllAsRead() {
+    if (unreadCount === 0 || markingAllRead) return
 
-      const { error } = await supabase
-        .from('notifications')
-        .update({ read_at: readAt })
-        .eq('id', item.id)
+    setMarkingAllRead(true)
 
-      if (error) {
-        console.error('Gagal memperbarui notifikasi:', error.message)
-        return
-      }
+    const readAt = new Date().toISOString()
 
-      setNotifications((current) =>
-        current.map((notification) =>
-          notification.id === item.id
-            ? { ...notification, read_at: readAt }
-            : notification
-        )
-      )
+    const { error } = await supabase
+      .from('notifications')
+      .update({ read_at: readAt })
+      .eq('recipient_id', user.id)
+      .is('read_at', null)
+
+    if (error) {
+      console.error('Gagal menandai semua notifikasi:', error.message)
+      setMarkingAllRead(false)
+      return
     }
 
-    setNotificationOpen(false)
-    navigate('/data-rekap')
+    setNotifications((current) =>
+      current.map((item) =>
+        item.read_at
+          ? item
+          : { ...item, read_at: readAt }
+      )
+    )
+
+    setMarkingAllRead(false)
   }
 
   async function handleLogout() {
@@ -465,25 +470,52 @@ export default function Header({ title, subtitle, onMenuClick }) {
 
             {notificationOpen && (
               <div className="absolute right-0 top-12 z-50 w-[320px] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl sm:w-[380px]">
-                <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-                  <div>
-                    <h3 className="font-semibold text-slate-800">
-                      Notifikasi
-                    </h3>
 
-                    <p className="text-[11px] text-slate-500">
-                      {unreadCount} belum dibaca
-                    </p>
+                {/* Header notifikasi */}
+                <div className="border-b border-slate-100 px-4 py-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="font-semibold text-slate-800">
+                        Notifikasi
+                      </h3>
+
+                      <p className="text-[11px] text-slate-500">
+                        {unreadCount} belum dibaca
+                      </p>
+                    </div>
+
+                    <button
+                      onClick={loadNotifications}
+                      disabled={notificationLoading}
+                      className="text-xs font-medium text-[#1E3A5F] hover:underline disabled:opacity-50"
+                    >
+                      Perbarui
+                    </button>
                   </div>
 
-                  <button
-                    onClick={loadNotifications}
-                    className="text-xs font-medium text-[#1E3A5F] hover:underline"
-                  >
-                    Perbarui
-                  </button>
+                  {/* Tandai semua sudah dibaca */}
+                  {unreadCount > 0 && (
+                    <button
+                      onClick={handleMarkAllAsRead}
+                      disabled={markingAllRead}
+                      className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border border-[#1E3A5F] px-3 py-2 text-xs font-semibold text-[#1E3A5F] transition hover:bg-[#E8F1FA] disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {markingAllRead ? (
+                        <>
+                          <LoaderCircle size={15} className="animate-spin" />
+                          Memperbarui semua...
+                        </>
+                      ) : (
+                        <>
+                          <CheckCheck size={15} />
+                          Tandai semua sudah dibaca
+                        </>
+                      )}
+                    </button>
+                  )}
                 </div>
 
+                {/* Daftar notifikasi */}
                 <div className="max-h-[380px] overflow-y-auto">
                   {notificationLoading ? (
                     <div className="flex justify-center py-8">
@@ -499,10 +531,9 @@ export default function Header({ title, subtitle, onMenuClick }) {
                     </div>
                   ) : (
                     notifications.map((item) => (
-                      <button
+                      <div
                         key={item.id}
-                        onClick={() => handleNotificationClick(item)}
-                        className={`w-full border-b border-slate-100 px-4 py-3 text-left transition hover:bg-slate-50 ${
+                        className={`border-b border-slate-100 px-4 py-3 transition ${
                           !item.read_at ? 'bg-blue-50/60' : 'bg-white'
                         }`}
                       >
@@ -531,21 +562,9 @@ export default function Header({ title, subtitle, onMenuClick }) {
                             </p>
                           </div>
                         </div>
-                      </button>
+                      </div>
                     ))
                   )}
-                </div>
-
-                <div className="border-t border-slate-100 p-2">
-                  <button
-                    onClick={() => {
-                      setNotificationOpen(false)
-                      navigate('/data-rekap')
-                    }}
-                    className="w-full rounded-lg py-2 text-xs font-semibold text-[#1E3A5F] hover:bg-slate-50"
-                  >
-                    Buka Data Rekap
-                  </button>
                 </div>
               </div>
             )}
