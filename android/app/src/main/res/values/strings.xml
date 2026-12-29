@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">SIPERKAS</string>
+    <string name="title_activity_main">SIPERKAS</string>
+    <string name="package_name">com.siperkas.app</string>
+    <string name="custom_url_scheme">com.siperkas.app</string>
+</resources>
