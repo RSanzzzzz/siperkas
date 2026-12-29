@@ -88,10 +88,56 @@ export default function Header({ title, subtitle, onMenuClick }) {
   }, [location.pathname])
 
   useEffect(() => {
-    if (isAdmin) {
-      loadNotifications()
+    if (!isAdmin || !user?.id) return
+  
+    // Ambil notifikasi ketika Header dimuat.
+    loadNotifications()
+  
+    // Pantau perubahan notifikasi secara langsung.
+    const channel = supabase
+      .channel(`admin-notifications-${user.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'notifications',
+          filter: `recipient_id=eq.${user.id}`,
+        },
+        (payload) => {
+          if (payload.eventType === 'INSERT') {
+            loadNotifications()
+          }
+  
+          if (payload.eventType === 'UPDATE') {
+            setNotifications((current) =>
+              current.map((item) =>
+                item.id === payload.new.id
+                  ? { ...item, ...payload.new }
+                  : item
+              )
+            )
+          }
+  
+          if (payload.eventType === 'DELETE') {
+            setNotifications((current) =>
+              current.filter(
+                (item) => item.id !== payload.old.id
+              )
+            )
+          }
+        }
+      )
+      .subscribe((status) => {
+        if (status === 'CHANNEL_ERROR') {
+          console.error('Gagal menghubungkan Realtime notifikasi.')
+        }
+      })
+  
+    return () => {
+      supabase.removeChannel(channel)
     }
-  }, [isAdmin])
+  }, [isAdmin, user?.id])
 
   async function loadNotifications() {
     setNotificationLoading(true)
