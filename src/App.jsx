@@ -1,7 +1,9 @@
+
 import {
   BrowserRouter,
   Routes,
   Route,
+  Navigate,
 } from 'react-router-dom'
 
 import MainLayout from './layouts/MainLayout'
@@ -16,6 +18,30 @@ import Petugas from './pages/Petugas'
 import Sinkronisasi from './pages/Sinkronisasi'
 import ProtectedRoute from './components/ProtectedRoute'
 import NotificationProvider from './components/NotificationProvider'
+import { useAuth } from './contexts/AuthContext'
+
+function AdminRoute() {
+  const { profile, loading } = useAuth()
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC]">
+        <div className="text-center">
+          <div className="mx-auto mb-3 h-9 w-9 animate-spin rounded-full border-4 border-slate-200 border-t-[#1E3A5F]" />
+          <p className="text-sm text-slate-500">
+            Memeriksa hak akses...
+          </p>
+        </div>
+      </div>
+    )
+  }
+
+  if (profile?.role !== 'admin') {
+    return <Navigate to="/" replace />
+  }
+
+  return <Outlet />
+}
 
 function HalamanDalamPengembangan() {
   return (
@@ -47,8 +73,12 @@ export default function App() {
 
               <Route path="laporan" element={<Laporan />} />
               <Route path="arsip" element={<ArsipTahunan />} />
-              <Route path="petugas" element={<Petugas />} />
-              <Route path="sinkronisasi" element={<Sinkronisasi />} />
+
+              {/* Khusus Admin */}
+              <Route element={<AdminRoute />}>
+                <Route path="petugas" element={<Petugas />} />
+                <Route path="sinkronisasi" element={<Sinkronisasi />} />
+              </Route>
             </Route>
           </Route>
         </Routes>
