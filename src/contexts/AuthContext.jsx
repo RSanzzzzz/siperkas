@@ -109,7 +109,6 @@ export function AuthProvider({ children }) {
         }
     }, [session])
 
-
     async function login(email, password) {
         const { data, error } = await supabase.auth.signInWithPassword({
             email,
@@ -128,7 +127,9 @@ export function AuthProvider({ children }) {
             await supabase.auth.signOut()
 
             return {
-                error: profileError || new Error('Akun tidak aktif atau profil tidak ditemukan.'),
+                error: profileError || new Error(
+                    'Akun tidak aktif atau profil tidak ditemukan.'
+                ),
             }
         }
 
@@ -138,6 +139,118 @@ export function AuthProvider({ children }) {
         return { error: null }
     }
 
+    async function updateProfileAvatar(file) {
+        if (!session?.user || !profile) {
+            return {
+                error: new Error('Sesi pengguna tidak ditemukan.'),
+            }
+        }
+
+        if (!file || !file.type.startsWith('image/')) {
+            return {
+                error: new Error('File harus berupa gambar.'),
+            }
+        }
+
+        if (file.size > 5 * 1024 * 1024) {
+            return {
+                error: new Error('Ukuran foto maksimal 5 MB.'),
+            }
+        }
+
+        const allowedTypes = {
+            'image/jpeg': 'jpg',
+            'image/png': 'png',
+            'image/webp': 'webp',
+        }
+
+        const extension = allowedTypes[file.type]
+
+        if (!extension) {
+            return {
+                error: new Error('Format foto harus JPG, PNG, atau WEBP.'),
+            }
+        }
+
+        const userId = session.user.id
+        const oldAvatarUrl = profile.avatar_url
+
+        const filePath = `${userId}/avatar-${Date.now()}.${extension}`
+
+        // Upload foto baru.
+        const { error: uploadError } = await supabase.storage
+            .from('avatars')
+            .upload(filePath, file, {
+                contentType: file.type,
+                cacheControl: '3600',
+                upsert: false,
+            })
+
+        if (uploadError) {
+            return { error: uploadError }
+        }
+
+        // Ambil URL publik foto.
+        const { data: publicUrlData } = supabase.storage
+            .from('avatars')
+            .getPublicUrl(filePath)
+
+        const avatarUrl = publicUrlData.publicUrl
+
+        // Simpan URL menggunakan fungsi database yang sudah dibuat.
+        const { error: updateError } = await supabase.rpc(
+            'set_my_avatar_url',
+            {
+                p_avatar_url: avatarUrl,
+            }
+        )
+
+        if (updateError) {
+            // Hapus foto baru jika penyimpanan URL gagal.
+            await supabase.storage
+                .from('avatars')
+                .remove([filePath])
+
+            return { error: updateError }
+        }
+
+        // Perbarui profil di aplikasi tanpa login ulang.
+        setProfile((current) => ({
+            ...current,
+            avatar_url: avatarUrl,
+        }))
+
+        // Hapus foto lama setelah foto baru berhasil tersimpan.
+        if (oldAvatarUrl) {
+            const marker = '/storage/v1/object/public/avatars/'
+            const oldPathIndex = oldAvatarUrl.indexOf(marker)
+
+            if (oldPathIndex !== -1) {
+                const oldPath = decodeURIComponent(
+                    oldAvatarUrl.substring(oldPathIndex + marker.length)
+                        .split('?')[0]
+                )
+
+                if (oldPath.startsWith(`${userId}/`)) {
+                    const { error: deleteError } = await supabase.storage
+                        .from('avatars')
+                        .remove([oldPath])
+
+                    if (deleteError) {
+                        console.error(
+                            'Foto lama gagal dihapus:',
+                            deleteError.message
+                        )
+                    }
+                }
+            }
+        }
+
+        return {
+            error: null,
+            avatarUrl,
+        }
+    }
 
     async function logout() {
         return await supabase.auth.signOut()
@@ -152,6 +265,7 @@ export function AuthProvider({ children }) {
                 loading,
                 login,
                 logout,
+                updateProfileAvatar,
             }}
         >
             {children}

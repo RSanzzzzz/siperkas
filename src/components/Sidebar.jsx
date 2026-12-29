@@ -7,7 +7,6 @@ import {
   Archive,
   Users,
   RefreshCw,
-  UserCircle,
   HeartPulse,
   LogOut,
 } from 'lucide-react'
@@ -50,6 +49,9 @@ const menuItems = [
 export default function Sidebar({ activePath = '/', onNavigate }) {
   const { profile, logout } = useAuth()
   const { notify, confirm } = useNotification()
+
+  const userName = profile?.full_name || 'Pengguna'
+  const initial = userName.charAt(0).toUpperCase()
 
   async function handleLogout() {
     const confirmed = await confirm({
@@ -143,13 +145,23 @@ export default function Sidebar({ activePath = '/', onNavigate }) {
       {/* Informasi Pengguna */}
       <div className="border-t border-slate-100 p-4">
         <div className="flex items-center gap-3 rounded-xl p-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#E8F1FA] text-[#1E3A5F]">
-            <UserCircle size={23} />
+
+          {/* Foto Profil */}
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E8F1FA] text-sm font-bold text-[#1E3A5F]">
+            {profile?.avatar_url ? (
+              <img
+                src={profile.avatar_url}
+                alt="Foto profil"
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              initial
+            )}
           </div>
 
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold text-slate-800">
-              {profile?.full_name || 'Pengguna'}
+              {userName}
             </p>
             <p className="text-xs capitalize text-slate-500">
               {profile?.role || 'Petugas'}
