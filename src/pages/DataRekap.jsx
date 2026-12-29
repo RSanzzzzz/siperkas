@@ -281,6 +281,7 @@ export default function DataRekap() {
     return getAllIndicators(item)
   }
 
+  
   // =========================
   // EXPORT EXCEL
   // =========================
@@ -346,67 +347,20 @@ export default function DataRekap() {
         })
       })
 
-      sheet.autoFilter = {
-        from: 'A1',
-        to: {
-          row: 1,
-          column: sheet.columnCount,
-        },
+      if (sheet.columnCount > 0) {
+        sheet.autoFilter = {
+          from: 'A1',
+          to: {
+            row: 1,
+            column: sheet.columnCount,
+          },
+        }
       }
     }
 
-    // SHEET 1: DATA REKAP UMUM
-    const recapSheet = workbook.addWorksheet('Data Rekap')
-
-    recapSheet.columns = [
-      { header: 'No', key: 'no', width: 8 },
-      { header: 'Jenis Rekap', key: 'module', width: 15 },
-      { header: 'Tanggal', key: 'date', width: 18 },
-      { header: 'Nama Sekolah', key: 'school', width: 25 },
-      { header: 'Jenis Kegiatan', key: 'activity', width: 25 },
-      { header: 'Lokasi Kegiatan', key: 'location', width: 25 },
-      { header: 'Desa', key: 'village', width: 22 },
-      { header: 'Jumlah Diperiksa', key: 'participants', width: 18 },
-      { header: 'Jumlah Data Diinput', key: 'entered', width: 18 },
-      { header: 'Jumlah Rujukan', key: 'referral', width: 16 },
-      { header: 'Catatan', key: 'notes', width: 35 },
-      { header: 'Tindak Lanjut', key: 'followup', width: 35 },
-      { header: 'Dibuat Oleh (ID)', key: 'created_by', width: 35 },
-      { header: 'Dibuat Pada', key: 'created_at', width: 24 },
-      { header: 'Diperbarui Pada', key: 'updated_at', width: 24 },
-    ]
-
-    filteredData.forEach((item, index) => {
-      recapSheet.addRow({
-        no: index + 1,
-        module: item.module,
-        date: item.recap_date || '',
-        school: item.school_name || '',
-        activity: item.indicators?.jenis_kegiatan || '',
-        location: item.activity_location || '',
-        village: item.village || '',
-        participants: item.participants_examined ?? '',
-        entered: item.data_entered ?? '',
-        referral: item.referral_count ?? '',
-        notes: item.notes || '',
-        followup: item.follow_up || '',
-        created_by: item.created_by || '',
-        created_at: item.created_at || '',
-        updated_at: item.updated_at || '',
-      })
-    })
-
-    styleSheet(recapSheet)
-
-    // SHEET 2 DAN 3: INDIKATOR PKGS DAN CKG
-    ;['PKGS', 'CKG'].forEach((module) => {
-      const moduleData = filteredData.filter(
-        (item) => item.module === module
-      )
-
-      const sheet = workbook.addWorksheet(
-        module === 'PKGS' ? 'Data PKGS' : 'Data CKG'
-      )
+    // Fungsi untuk membuat sheet PKGS atau CKG
+    function createModuleSheet(moduleData, module, sheetName) {
+      const sheet = workbook.addWorksheet(sheetName)
 
       const indicatorFields = getModuleFields(module)
 
@@ -461,8 +415,107 @@ export default function DataRekap() {
       })
 
       styleSheet(sheet)
+
+      return sheet
+    }
+
+    // SHEET 1: DATA REKAP UMUM
+    const recapSheet = workbook.addWorksheet('Data Rekap')
+
+    recapSheet.columns = [
+      { header: 'No', key: 'no', width: 8 },
+      { header: 'Jenis Rekap', key: 'module', width: 15 },
+      { header: 'Tanggal', key: 'date', width: 18 },
+      { header: 'Nama Sekolah', key: 'school', width: 25 },
+      { header: 'Jenis Kegiatan', key: 'activity', width: 25 },
+      { header: 'Lokasi Kegiatan', key: 'location', width: 25 },
+      { header: 'Desa', key: 'village', width: 22 },
+      { header: 'Jumlah Diperiksa', key: 'participants', width: 18 },
+      { header: 'Jumlah Data Diinput', key: 'entered', width: 18 },
+      { header: 'Jumlah Rujukan', key: 'referral', width: 16 },
+      { header: 'Catatan', key: 'notes', width: 35 },
+      { header: 'Tindak Lanjut', key: 'followup', width: 35 },
+      { header: 'Dibuat Oleh (ID)', key: 'created_by', width: 35 },
+      { header: 'Dibuat Pada', key: 'created_at', width: 24 },
+      { header: 'Diperbarui Pada', key: 'updated_at', width: 24 },
+    ]
+
+    filteredData.forEach((item, index) => {
+      recapSheet.addRow({
+        no: index + 1,
+        module: item.module,
+        date: item.recap_date || '',
+        school: item.school_name || '',
+        activity: item.indicators?.jenis_kegiatan || '',
+        location: item.activity_location || '',
+        village: item.village || '',
+        participants: item.participants_examined ?? '',
+        entered: item.data_entered ?? '',
+        referral: item.referral_count ?? '',
+        notes: item.notes || '',
+        followup: item.follow_up || '',
+        created_by: item.created_by || '',
+        created_at: item.created_at || '',
+        updated_at: item.updated_at || '',
+      })
     })
 
+    styleSheet(recapSheet)
+
+    // SHEET 2: DATA PKGS
+    const pkgsData = filteredData.filter(
+      (item) => item.module === 'PKGS'
+    )
+
+    createModuleSheet(pkgsData, 'PKGS', 'Data PKGS')
+
+    // SHEET 3: RINGKASAN CKG
+    const ckgData = filteredData.filter(
+      (item) => item.module === 'CKG'
+    )
+
+    if (ckgData.length > 0) {
+      createModuleSheet(
+        ckgData,
+        'CKG',
+        'Data CKG'
+      )
+
+      // SHEET TERPISAH BERDASARKAN DESA
+      desaOptions.forEach((desa) => {
+        const villageData = ckgData.filter(
+          (item) => item.village === desa
+        )
+
+        // Sheet hanya dibuat jika ada data
+        if (villageData.length === 0) return
+
+        const shortVillageName = desa
+          .replace(/^Desa\s+/i, '')
+          .replace(/\s+/g, ' ')
+
+        createModuleSheet(
+          villageData,
+          'CKG',
+          `CKG - ${shortVillageName}`
+        )
+      })
+
+      // Data dengan nama desa di luar daftar pilihan
+      const otherVillageData = ckgData.filter(
+        (item) => !desaOptions.includes(item.village)
+      )
+
+      if (otherVillageData.length > 0) {
+        createModuleSheet(
+          otherVillageData,
+          'CKG',
+          'CKG - Lainnya'
+        )
+      }
+    }
+
+    // DOWNLOAD FILE EXCEL
     const buffer = await workbook.xlsx.writeBuffer()
 
     const blob = new Blob([buffer], {
