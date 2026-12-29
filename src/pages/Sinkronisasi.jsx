@@ -19,7 +19,9 @@ function Sinkronisasi() {
   const [isAdmin, setIsAdmin] = useState(false)
   const [accessError, setAccessError] = useState('')
   const [totalData, setTotalData] = useState(null)
-  const [lastSync, setLastSync] = useState(null)
+  const [lastSync, setLastSync] = useState(() => {
+    return localStorage.getItem('siperkas_last_sync')
+  })
 
   useEffect(() => {
     checkAccess()
@@ -109,6 +111,8 @@ function Sinkronisasi() {
   
       setTotalData(data.total)
       setLastSync(data.synced_at)
+      
+      localStorage.setItem('siperkas_last_sync', data.synced_at)
   
       notify(
         `Sinkronisasi berhasil. ${data.total} data rekap telah dicadangkan.`,
