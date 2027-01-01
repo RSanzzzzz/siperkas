@@ -1,4 +1,3 @@
-
 import { useEffect, useRef, useState } from 'react'
 import {
   Bell,
@@ -11,13 +10,16 @@ import {
   Camera,
   Check,
   CheckCheck,
+  Trash2,
 } from 'lucide-react'
 
+import { useNotification } from '../components/NotificationProvider'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { supabase } from '../services/supabase'
 
 export default function Header({ title, subtitle, onMenuClick }) {
+  const { notify, confirm } = useNotification()
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -41,6 +43,9 @@ export default function Header({ title, subtitle, onMenuClick }) {
   const [notifications, setNotifications] = useState([])
   const [notificationLoading, setNotificationLoading] = useState(false)
   const [markingAllRead, setMarkingAllRead] = useState(false)
+  const [deletingNotificationId, setDeletingNotificationId] = useState(null)
+  const [deletingAllNotifications, setDeletingAllNotifications] = useState(false)
+  const [notificationError, setNotificationError] = useState('')
 
   const [profileOpen, setProfileOpen] = useState(false)
   const [avatarLoading, setAvatarLoading] = useState(false)
@@ -258,6 +263,78 @@ export default function Header({ title, subtitle, onMenuClick }) {
     )
 
     setMarkingAllRead(false)
+  }
+
+  // Menghapus satu notifikasi.
+  async function handleDeleteNotification(id) {
+    if (deletingNotificationId || deletingAllNotifications) return
+  
+    const isConfirmed = await confirm({
+      title: 'Hapus Notifikasi?',
+      message: 'Apakah kamu yakin ingin menghapus notifikasi ini?',
+      confirmText: 'Ya, Hapus',
+      cancelText: 'Batal',
+      variant: 'danger',
+    })
+  
+    if (!isConfirmed) return
+  
+    setDeletingNotificationId(id)
+  
+    const { error } = await supabase
+      .from('notifications')
+      .delete()
+      .eq('id', id)
+      .eq('recipient_id', user.id)
+  
+    if (error) {
+      console.error('Gagal menghapus notifikasi:', error)
+      notify('Gagal menghapus notifikasi.', 'error')
+    } else {
+      setNotifications((current) =>
+        current.filter((item) => item.id !== id)
+      )
+      notify('Notifikasi berhasil dihapus.', 'success')
+    }
+  
+    setDeletingNotificationId(null)
+  }
+
+  // Menghapus seluruh notifikasi milik admin.
+  async function handleDeleteAllNotifications() {
+    if (deletingAllNotifications || deletingNotificationId) return
+  
+    if (notifications.length === 0) {
+      notify('Tidak ada notifikasi untuk dihapus.', 'info')
+      return
+    }
+  
+    const isConfirmed = await confirm({
+      title: 'Hapus Semua Notifikasi?',
+      message: 'Seluruh notifikasi pada akun ini akan dihapus secara permanen. Apakah kamu yakin?',
+      confirmText: 'Ya, Hapus Semua',
+      cancelText: 'Batal',
+      variant: 'danger',
+    })
+  
+    if (!isConfirmed) return
+  
+    setDeletingAllNotifications(true)
+  
+    const { error } = await supabase
+      .from('notifications')
+      .delete()
+      .eq('recipient_id', user.id)
+  
+    if (error) {
+      console.error('Gagal menghapus semua notifikasi:', error)
+      notify('Gagal menghapus semua notifikasi.', 'error')
+    } else {
+      setNotifications([])
+      notify('Semua notifikasi berhasil dihapus.', 'success')
+    }
+  
+    setDeletingAllNotifications(false)
   }
 
   async function handleLogout() {
@@ -513,7 +590,33 @@ export default function Header({ title, subtitle, onMenuClick }) {
                       )}
                     </button>
                   )}
+
+                  {notifications.length > 0 && (
+                    <button
+                      onClick={handleDeleteAllNotifications}
+                      disabled={deletingAllNotifications || deletingNotificationId !== null}
+                      className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+                    >
+                      {deletingAllNotifications ? (
+                        <>
+                          <LoaderCircle size={15} className="animate-spin" />
+                          Menghapus semua...
+                        </>
+                      ) : (
+                        <>
+                          <Trash2 size={15} />
+                          Hapus Semua Notifikasi
+                        </>
+                      )}
+                    </button>
+                  )}
                 </div>
+
+                {notificationError && (
+                  <p className="mx-4 mt-3 rounded-lg bg-red-50 p-2 text-xs text-red-600">
+                    {notificationError}
+                  </p>
+                )}
 
                 {/* Daftar notifikasi */}
                 <div className="max-h-[380px] overflow-y-auto">
@@ -535,7 +638,7 @@ export default function Header({ title, subtitle, onMenuClick }) {
                         key={item.id}
                         className={`border-b border-slate-100 px-4 py-3 transition ${
                           !item.read_at ? 'bg-blue-50/60' : 'bg-white'
-                        }`}
+                          }`}
                       >
                         <div className="flex items-start gap-3">
                           <div className="mt-1 rounded-full bg-[#E8F1FA] p-2 text-[#1E3A5F]">
@@ -543,7 +646,7 @@ export default function Header({ title, subtitle, onMenuClick }) {
                           </div>
 
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-2">
+                            <div className="mb-1 flex items-center justify-between gap-2">
                               <p className="text-xs font-semibold text-slate-800">
                                 {item.title}
                               </p>
@@ -561,6 +664,20 @@ export default function Header({ title, subtitle, onMenuClick }) {
                               {item.module?.toUpperCase()} · {formatNotificationDate(item.created_at)}
                             </p>
                           </div>
+
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteNotification(item.id)}
+                            disabled={deletingNotificationId !== null || deletingAllNotifications}
+                            title="Hapus notifikasi"
+                            className="shrink-0 rounded-lg p-2 text-slate-400 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-40"
+                          >
+                            {deletingNotificationId === item.id ? (
+                              <LoaderCircle size={16} className="animate-spin" />
+                            ) : (
+                              <Trash2 size={16} />
+                            )}
+                          </button>
                         </div>
                       </div>
                     ))
