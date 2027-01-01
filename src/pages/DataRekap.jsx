@@ -220,19 +220,30 @@ export default function DataRekap() {
   async function fetchData() {
     setLoading(true)
     setError('')
-
-    const { data: result, error: fetchError } = await supabase
-      .from('recaps')
-      .select('*')
-      .order('recap_date', { ascending: false })
-
-    if (fetchError) {
-      setError(fetchError.message)
-      setData([])
-    } else {
-      setData(result || [])
+  
+    const semua = []
+    const ukuran = 1000
+  
+    for (let mulai = 0; ; mulai += ukuran) {
+      const { data: hasil, error: fetchError } = await supabase
+        .from('recaps')
+        .select('*')
+        .order('recap_date', { ascending: false })
+        .order('id')
+        .range(mulai, mulai + ukuran - 1)
+  
+      if (fetchError) {
+        setError(fetchError.message)
+        setData([])
+        setLoading(false)
+        return
+      }
+  
+      semua.push(...hasil)
+      if (hasil.length < ukuran) break
     }
-
+  
+    setData(semua)
     setLoading(false)
   }
 
