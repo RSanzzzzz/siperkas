@@ -1,4 +1,3 @@
-
 import ExcelJS from 'exceljs'
 import { jsPDF } from 'jspdf'
 import { sections as pkgsSections } from './RekapPKGS'
@@ -17,6 +16,9 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { useNotification } from '../components/NotificationProvider'
+import { Capacitor } from '@capacitor/core'
+import { Filesystem, Directory } from '@capacitor/filesystem'
+import { Share } from '@capacitor/share'
 
 const desaOptions = [
   'Desa Singaparna',
@@ -57,6 +59,20 @@ function formatLabel(label) {
   return label
     .replace(/_/g, ' ')
     .replace(/\b\w/g, (letter) => letter.toUpperCase())
+}
+
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer)
+  const chunkSize = 0x8000
+  let binary = ''
+
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(
+      ...bytes.subarray(i, i + chunkSize)
+    )
+  }
+
+  return btoa(binary)
 }
 
 function getTotalHasilPemeriksaan(indicators = {}) {
@@ -544,6 +560,32 @@ export default function DataRekap() {
     // DOWNLOAD FILE EXCEL
     const buffer = await workbook.xlsx.writeBuffer()
 
+    const fileName = `Data-Rekap-SIPERKAS-${new Date().toISOString().slice(0, 10)}.xlsx`
+
+    if (Capacitor.isNativePlatform()) {
+      try {
+        const base64Data = arrayBufferToBase64(buffer)
+
+        const file = await Filesystem.writeFile({
+          path: fileName,
+          data: base64Data,
+          directory: Directory.Cache,
+        })
+
+        await Share.share({
+          title: 'Export Data Rekap SIPERKAS',
+          text: 'File Excel Data Rekap SIPERKAS',
+          url: file.uri,
+          dialogTitle: 'Simpan atau bagikan file Excel',
+        })
+      } catch (error) {
+        console.error('EXPORT EXCEL ERROR:', error)
+        notify('Gagal mengekspor file Excel.', 'error')
+      }
+
+      return
+    }
+
     const blob = new Blob([buffer], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     })
@@ -552,16 +594,16 @@ export default function DataRekap() {
     const link = document.createElement('a')
 
     link.href = url
-    link.download = `Data-Rekap-SIPERKAS-${new Date().toISOString().slice(0, 10)}.xlsx`
-
+    link.download = fileName
     link.click()
-    URL.revokeObjectURL(url)
+
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
   // =========================
   // EXPORT PDF
   // =========================
-  function handleExportPDF() {
+  async function handleExportPDF() {
     if (filteredData.length === 0) {
       notify('Tidak ada data untuk diekspor.', 'warning')
       return
@@ -842,9 +884,34 @@ export default function DataRekap() {
       )
     }
 
-    doc.save(
-      `Data-Rekap-SIPERKAS-${new Date().toISOString().slice(0, 10)}.pdf`
-    )
+    const fileName = `Data-Rekap-SIPERKAS-${new Date().toISOString().slice(0, 10)}.pdf`
+
+    if (Capacitor.isNativePlatform()) {
+      try {
+        const pdfBuffer = doc.output('arraybuffer')
+        const base64Data = arrayBufferToBase64(pdfBuffer)
+
+        const file = await Filesystem.writeFile({
+          path: fileName,
+          data: base64Data,
+          directory: Directory.Cache,
+        })
+
+        await Share.share({
+          title: 'Export Data Rekap SIPERKAS',
+          text: 'File PDF Data Rekap SIPERKAS',
+          url: file.uri,
+          dialogTitle: 'Simpan atau bagikan file PDF',
+        })
+      } catch (error) {
+        console.error('EXPORT PDF ERROR:', error)
+        notify('Gagal mengekspor file PDF.', 'error')
+      }
+
+      return
+    }
+
+    doc.save(fileName)
   }
 
   // =========================
