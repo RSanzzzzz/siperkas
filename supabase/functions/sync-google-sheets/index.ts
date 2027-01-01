@@ -105,12 +105,6 @@ Deno.serve(async (req) => {
         return jsonResponse({
           success: false,
           message: 'Hanya Admin aktif yang dapat melakukan sinkronisasi.',
-          debug: {
-            profileFound: Boolean(profile),
-            role: profile?.role ?? null,
-            isActive: profile?.is_active ?? null,
-            profileError: profileError?.message ?? null,
-          },
         }, 403)
       }
 
