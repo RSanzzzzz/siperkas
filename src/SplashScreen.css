@@ -1,0 +1,20 @@
+.splash {
+    position: fixed; inset: 0; z-index: 9999;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    background: #fff;
+    animation: keluar .8s 4.2s cubic-bezier(.7,0,.3,1) forwards;
+    box-shadow: 0 8px 24px rgba(0,0,0,.18);
+  }
+  .splash img {
+    width: 75vw; max-width: 320px;
+    animation: masuk .9s cubic-bezier(.34,1.56,.64,1) both;
+  }
+  .splash h1 {
+    margin: 0; font-size: 32px; font-weight: 700; color: #0a3f73;
+    animation: naik .7s .6s ease-out both;
+  }
+  
+  @keyframes masuk { from { opacity: 0; transform: scale(.3); } }
+  @keyframes naik { from { opacity: 0; transform: translateY(40px); } }
+  @keyframes keluar { to { transform: translateY(-105%); } }

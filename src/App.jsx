@@ -1,4 +1,3 @@
-
 import {
   BrowserRouter,
   Routes,
@@ -20,6 +19,9 @@ import Sinkronisasi from './pages/Sinkronisasi'
 import ProtectedRoute from './components/ProtectedRoute'
 import NotificationProvider from './components/NotificationProvider'
 import { useAuth } from './contexts/AuthContext'
+import { useState, useCallback } from 'react'
+import { Capacitor } from '@capacitor/core'
+import SplashScreen from './SplashScreen'
 
 function AdminRoute() {
   const { profile, loading } = useAuth()
@@ -58,8 +60,13 @@ function HalamanDalamPengembangan() {
 }
 
 export default function App() {
+  const [splash, setSplash] = useState(Capacitor.isNativePlatform())
+  const selesaiSplash = useCallback(() => setSplash(false), [])
+  
   return (
     <NotificationProvider>
+      {splash && <SplashScreen onDone={selesaiSplash} />}
+
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<Login />} />
