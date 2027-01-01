@@ -18,7 +18,6 @@ import { useAuth } from '../contexts/AuthContext'
 import { useNotification } from '../components/NotificationProvider'
 import { Capacitor } from '@capacitor/core'
 import { Filesystem, Directory } from '@capacitor/filesystem'
-import { Share } from '@capacitor/share'
 
 const desaOptions = [
   'Desa Singaparna',
@@ -73,6 +72,20 @@ function arrayBufferToBase64(buffer) {
   }
 
   return btoa(binary)
+}
+
+async function simpanKeHP(buffer, fileName) {
+  // tambahan angka unik agar tidak bentrok dengan file lama
+  const namaFile = fileName.replace(/(\.\w+)$/, `-${Date.now()}$1`)
+
+  await Filesystem.writeFile({
+    path: `SIPERKAS/${namaFile}`,
+    data: arrayBufferToBase64(buffer),
+    directory: Directory.Documents,
+    recursive: true,
+  })
+
+  return namaFile
 }
 
 function getTotalHasilPemeriksaan(indicators = {}) {
@@ -564,25 +577,12 @@ export default function DataRekap() {
 
     if (Capacitor.isNativePlatform()) {
       try {
-        const base64Data = arrayBufferToBase64(buffer)
-
-        const file = await Filesystem.writeFile({
-          path: fileName,
-          data: base64Data,
-          directory: Directory.Cache,
-        })
-
-        await Share.share({
-          title: 'Export Data Rekap SIPERKAS',
-          text: 'File Excel Data Rekap SIPERKAS',
-          url: file.uri,
-          dialogTitle: 'Simpan atau bagikan file Excel',
-        })
+        const nama = await simpanKeHP(buffer, fileName)
+        notify(`Tersimpan di Documents/SIPERKAS/${nama}`, 'success')
       } catch (error) {
         console.error('EXPORT EXCEL ERROR:', error)
-        notify('Gagal mengekspor file Excel.', 'error')
+        notify('Gagal menyimpan file Excel.', 'error')
       }
-
       return
     }
 
@@ -888,26 +888,12 @@ export default function DataRekap() {
 
     if (Capacitor.isNativePlatform()) {
       try {
-        const pdfBuffer = doc.output('arraybuffer')
-        const base64Data = arrayBufferToBase64(pdfBuffer)
-
-        const file = await Filesystem.writeFile({
-          path: fileName,
-          data: base64Data,
-          directory: Directory.Cache,
-        })
-
-        await Share.share({
-          title: 'Export Data Rekap SIPERKAS',
-          text: 'File PDF Data Rekap SIPERKAS',
-          url: file.uri,
-          dialogTitle: 'Simpan atau bagikan file PDF',
-        })
+        const nama = await simpanKeHP(doc.output('arraybuffer'), fileName)
+        notify(`Tersimpan di Documents/SIPERKAS/${nama}`, 'success')
       } catch (error) {
         console.error('EXPORT PDF ERROR:', error)
-        notify('Gagal mengekspor file PDF.', 'error')
+        notify('Gagal menyimpan file PDF.', 'error')
       }
-
       return
     }
 
