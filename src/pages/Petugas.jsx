@@ -222,10 +222,17 @@ export default function Petugas() {
                     },
                 }
             )
-    
+            
             if (error) {
-                console.error('GAGAL MEMBUAT AKUN:', error)
-                notify(data?.error || error.message || 'Gagal membuat akun.', 'error')
+                let pesan = error.message
+                try {
+                    const isi = await error.context.json()
+                    pesan = isi.error || pesan
+                } catch {
+                    // respons bukan JSON
+                }
+                console.error('GAGAL MEMBUAT AKUN:', pesan)
+                notify(pesan, 'error')
                 return
             }
     
