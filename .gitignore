@@ -28,3 +28,7 @@ dist-ssr
 
 # Supabase
 supabase/.temp
+
+android/app/release/
+*.jks
+*.keystore
