@@ -45,17 +45,9 @@ export default function StatCard({
         </div>
       </div>
 
-      <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
-        <p className="text-xs text-slate-500">{description}</p>
-
-        {trend === 'up' ? (
-          <ArrowUpRight size={18} className="text-green-600" />
-        ) : trend === 'down' ? (
-          <ArrowDownRight size={18} className="text-red-500" />
-        ) : (
-          <Minus size={18} className="text-slate-400" />
-        )}
-      </div>
+      <p className="mt-5 border-t border-slate-100 pt-4 text-xs text-slate-500">
+        {description}
+      </p>
     </div>
   )
 }
