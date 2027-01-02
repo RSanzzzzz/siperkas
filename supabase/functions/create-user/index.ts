@@ -163,6 +163,20 @@ Deno.serve(async (req) => {
             }, 500)
         }
 
+        try {
+            await fetch(Deno.env.get('EMAIL_WEBHOOK_URL')!, {
+                method: 'POST',
+                body: JSON.stringify({
+                    secret: Deno.env.get('EMAIL_SECRET'),
+                    email,
+                    nama: full_name,
+                    role,
+                }),
+            })
+        } catch (e) {
+            console.error('Gagal mengirim email:', e)
+        }
+
         return jsonResponse({
             success: true,
             message: 'Akun berhasil dibuat.',
